@@ -2,6 +2,7 @@ import type { Criteria, Metadata, Recommendation } from "../shared/recommendatio
 import { classifyContent, todayUtc, type CandidatePolicy } from "./candidate-quality";
 import { decadeOf, tonightDefaults, type TonightPreferences } from "./tonight-preferences";
 import { type EditorialExperiment, type EditorialPolicy, productionEditorialPolicy, categoryEvidence, exposureRanks, selectionGenreExclusions, reputationPriorVotes } from "./selection-category";
+import { exposurePenalty, renewalMargin, type SelectionExposure } from "./selection-renewal";
 import { compositionWinner } from "./selection-composition";
 import { normalizeTitle } from "./ratings";
 
@@ -12,7 +13,8 @@ export const legacyEngineVersion = "1.3.0";
 export const previousEditorialEngineVersion = "1.5.0";
 export const previousGenreEngineVersion = "1.6.0";
 export const previousCompositionEngineVersion = "1.7.0";
-export const engineVersion = "1.8.0";
+export const previousRenewalEngineVersion = "1.8.0";
+export const engineVersion = "1.9.0";
 export const tonightAffinityModel = "personal" as const;
 export const tonightRanking = "relevance-personal" as const;
 export type RankingPolicy = "legacy" | "relevance-initial" | "relevance" | "relevance-personal";
@@ -173,7 +175,7 @@ type Trace = {
 type Step = {
   category: Category;
   composition?: { scoreLeader: number };
-  ranking: { id: number; rank: number; bonus: number; penalty: number; decadePenalty: number; score: number }[];
+  ranking: { id: number; rank: number; bonus: number; penalty: number; decadePenalty: number; score: number; exposurePenalty?: number }[];
 };
 
 function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,
@@ -185,6 +187,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   trace?: Trace,
   experiment?: EditorialExperiment,
   inspectPool?: (pool: { beforeRotation: number; afterRotation: number }) => void,
+  exposure?: SelectionExposure,
 ) {
   const editorial = { ...productionEditorialPolicy, ...experiment };
   const traits = buildAffinity(signals, undefined, model !== "current");
@@ -192,9 +195,9 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   const candidates = catalogue.map((film) => candidateEligibility(film, criteria, policy));
   if (trace) trace.candidates = candidates;
   const eligibleFilms = catalogue.filter((film, index) => !Object.values(candidates[index].causes).some(Boolean));
-  const exposure = criteria.selectionCategory === "gems" ? exposureRanks(eligibleFilms) : undefined;
+  const exposureRank = criteria.selectionCategory === "gems" ? exposureRanks(eligibleFilms) : undefined;
   const scored = eligibleFilms.map((film) => scoreFilm(film, criteria, traits, model, rankingPolicy, preferences,
-    policy.referenceDate, editorial, frequency, exposure?.get(film.id)));
+    policy.referenceDate, editorial, frequency, exposureRank?.get(film.id)));
   const selectable = scored.filter(({ convincing, categoryAccepted, periodMismatch }) => convincing && categoryAccepted && !periodMismatch);
   const available = scored.filter(({ film }) => !recent.has(film.id));
   let ranked = selectable.filter(({ film }) => !recent.has(film.id));
@@ -211,6 +214,10 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   const classicPeriod = criteria.selectionCategory === "classics" ? editorial.classics.period : "current";
   const olderLimit = classicPeriod === "current" && usesTonightPreferences(rankingPolicy) ? preferences.period?.maxExceptions ?? Infinity : Infinity;
   let olderSelected = 0;
+  const renewal = rankingPolicy === tonightRanking ? exposure : undefined;
+  const margin = renewalMargin(preferences.repeatedDecadePenalty);
+  const exposureCosts = renewal && new Map(ranked.map(({ film }) => [film.id, exposurePenalty(film.id, renewal, margin)]));
+  const compare = (a: { candidate: Ranked; score: number }, b: typeof a) => b.score - a.score || a.candidate.film.id - b.candidate.film.id;
   for (let index = 0; index < size; index++) {
     const category = categories[index % categories.length];
     const ranking = ranked.filter(({ older }) => !older || olderSelected < olderLimit).map((candidate) => {
@@ -220,20 +227,30 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
       const bonus = rankingPolicy !== "legacy" ? 0 : category === "gem" ? candidate.exploration * 2
         : category === "wildcard" ? -Math.max(0, candidate.affinity) * 0.6 : candidate.affinity;
       return { candidate, penalty: penalty + decadePenalty, decadePenalty, bonus, score: candidate.score - (penalty + decadePenalty) + bonus };
-    }).sort((a, b) => b.score - a.score || a.candidate.film.id - b.candidate.film.id);
+    }).sort(compare);
     const originalLeader = ranking[0]?.candidate.film.id;
-    if (preferences.composition === "balanced" && rankingPolicy === tonightRanking) {
-      const index = compositionWinner(ranking, selected, criteria, preferences.repeatedDecadePenalty);
-      if (index > 0) ranking.unshift(ranking.splice(index, 1)[0]);
+    const minimumScore = (ranking[0]?.score ?? 0) - margin;
+    const prioritized: (typeof ranking[number] & { exposurePenalty?: number })[] = exposureCosts ? ranking.map((row) => {
+      const cost = exposureCosts.get(row.candidate.film.id) ?? 0;
+      return { ...row, score: row.score - cost, ...(cost ? { exposurePenalty: cost } : {}) };
+    }).sort(compare) : ranking;
+    // Combine renewal and composition within one relevance budget measured before exposure.
+    const shortlist = exposureCosts ? prioritized.filter((row) =>
+      row.score + (row.exposurePenalty ?? 0) >= minimumScore - 1e-9) : prioritized;
+    if (shortlist.length) {
+      const index = preferences.composition === "balanced" && rankingPolicy === tonightRanking
+        ? compositionWinner(shortlist, selected, criteria, preferences.repeatedDecadePenalty) : 0;
+      const winner = prioritized.indexOf(shortlist[index]);
+      if (winner > 0) prioritized.unshift(prioritized.splice(winner, 1)[0]);
     }
-    if (trace && ranking.length) trace.steps.push({
-      category, ...(originalLeader !== undefined && originalLeader !== ranking[0].candidate.film.id
-        ? { composition: { scoreLeader: originalLeader } } : {}), ranking: ranking.map(({ candidate, ...value }, index) => ({ id: candidate.film.id, rank: index + 1, ...value })),
+    if (trace && prioritized.length) trace.steps.push({
+      category, ...(originalLeader !== undefined && originalLeader !== prioritized[0].candidate.film.id
+        ? { composition: { scoreLeader: originalLeader } } : {}), ranking: prioritized.map(({ candidate, ...value }, index) => ({ id: candidate.film.id, rank: index + 1, ...value })),
     });
-    const winner = ranking.shift();
+    const winner = prioritized.shift();
     if (!winner) break;
     const { candidate } = winner;
-    ranked = ranking.map((row) => row.candidate);
+    ranked = prioritized.map((row) => row.candidate);
     selected.push(candidate);
     olderSelected += Number(candidate.older);
     const { status: _status, dismissed: _dismissed, ...film } = candidate.film;
@@ -257,8 +274,8 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
 
 export function recommend(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,
   policy: CandidatePolicy = { referenceDate: todayUtc() }, model: TonightAffinityModel = "current", ranking: RankingPolicy = "relevance",
-  preferences: TonightPreferences = tonightDefaults, size = 5) {
-  return runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size);
+  preferences: TonightPreferences = tonightDefaults, size = 5, exposure?: SelectionExposure) {
+  return runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size, undefined, undefined, undefined, exposure);
 }
 
 export function tonightPool(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,
@@ -271,9 +288,9 @@ export function tonightPool(catalogue: Film[], signals: Signal[], criteria: Crit
 
 export function diagnoseRecommendation(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,
   policy: CandidatePolicy = { referenceDate: todayUtc() }, model: TonightAffinityModel = "current", ranking: RankingPolicy = "relevance",
-  preferences: TonightPreferences = tonightDefaults, size = 5, experiment?: EditorialExperiment) {
+  preferences: TonightPreferences = tonightDefaults, size = 5, experiment?: EditorialExperiment, exposure?: SelectionExposure) {
   const trace: Trace = { base: [], weak: new Set(), categoryMismatch: new Set(), periodMismatch: new Set(), periodLimit: new Set(), steps: [], candidates: [] };
-  const result = runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size, trace, experiment);
+  const result = runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size, trace, experiment, undefined, exposure);
   return {
     result, steps: trace.steps,
     exclusions: catalogue.map((film, index) => {

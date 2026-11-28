@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { diagnoseRecommendation, engineVersion, previousCompositionEngineVersion, tonightAffinityModel, tonightRanking, type Film } from "../domain/recommendation";
+import { diagnoseRecommendation, previousRenewalEngineVersion, previousCompositionEngineVersion, tonightAffinityModel, tonightRanking, type Film } from "../domain/recommendation";
 import { decadeOf, selectionPreferences, tonightDefaults } from "../domain/tonight-preferences";
 import { criteriaSchema, recentSelectionLimit, selectionCategories, selectionSize, type Criteria, type SelectionCategory } from "../shared/recommendation";
 import { reportDirectory, withLocalSnapshot } from "./cli";
@@ -78,7 +78,7 @@ export function compareComposition(snapshot: Awaited<ReturnType<typeof readSelec
     return { category, rounds };
   });
   return { format: "selection-composition-v1", referenceDate, baseline: previousCompositionEngineVersion,
-    engine: engineVersion, criteria, catalogue: distribution(catalogue), signals: signals.length, historicalAcquisition, byCategory };
+    engine: previousRenewalEngineVersion, criteria, catalogue: distribution(catalogue), signals: signals.length, historicalAcquisition, byCategory };
 }
 
 const safe = (title: string) => title.replace(/[|<>\r\n]/g, " ");

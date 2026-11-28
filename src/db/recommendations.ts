@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, like } from "drizzle-orm";
+import { and, count, desc, eq, inArray, like, lt } from "drizzle-orm";
+import type { SelectionExposure } from "../domain/selection-renewal";
 import { normalizeTitle } from "../domain/ratings";
 import { engineVersion, type Film, type Signal } from "../domain/recommendation";
 import { importEntry, AmbiguousMovie } from "../import/profile";
 import type { TmdbFilm } from "../main/tmdb";
 import { metadataSchema, type Criteria, type Metadata, type Recommendation } from "../shared/recommendation";
 import type { CinemaDatabase, CinemaTransaction } from "./client";
-import { favorites, moodSessions, movieEvaluations, movieFeedback, movieIdentifiers, movies, movieStatuses, recommendationHistory } from "./schema";
+import { favorites, moodSessions, movieEvaluations, movieFeedback, movieIdentifiers, movies, movieStatuses, plannedViewings, recommendationHistory } from "./schema";
 
 const decimal = (value: string | null) => value === null ? undefined : Number(value.replace(",", "."));
 const defined = (metadata: Metadata) => Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined));
@@ -111,6 +112,16 @@ export async function readHistory(db: CinemaDatabase | CinemaTransaction, limit 
   const last = await db.select({ movieId: recommendationHistory.movieId })
     .from(recommendationHistory).orderBy(desc(recommendationHistory.moodSessionId), recommendationHistory.rank).limit(limit);
   return { round: sessions[0]?.id ?? 0, recent: new Set(last.map(({ movieId }) => movieId)) };
+}
+
+export async function readSelectionExposure(db: CinemaDatabase | CinemaTransaction, beforeSession?: number): Promise<SelectionExposure> {
+  const rows = await db.select({ id: recommendationHistory.movieId, count: count() }).from(recommendationHistory)
+    .where(beforeSession === undefined ? undefined : lt(recommendationHistory.moodSessionId, beforeSession))
+    .groupBy(recommendationHistory.movieId);
+  const saved = await db.select({ id: movieFeedback.movieId }).from(movieFeedback)
+    .where(inArray(movieFeedback.intention, ["watch_later", "tonight"]));
+  const planned = await db.select({ id: plannedViewings.movieId }).from(plannedViewings).where(eq(plannedViewings.status, "planned"));
+  return { counts: new Map(rows.map(({ id, count }) => [id, count])), saved: new Set([...saved, ...planned].map(({ id }) => id)) };
 }
 
 export async function saveRecommendation(db: CinemaDatabase, criteria: Criteria, result: Recommendation, date: string) {

@@ -76,3 +76,36 @@ describe("composition de Sélection", () => {
       tonightAffinityModel, tonightRanking, selectionPreferences, 10).films).toHaveLength(10);
   });
 });
+
+describe("renouvellement de Sélection", () => {
+  const history = { counts: new Map([[1, 1], [2, 3], [5, 18]]), saved: new Set([2]) };
+  it("préfère un inédit comparable, protège un film conservé et garde les exclusions", () => {
+    const catalogue = [
+      film(1, 1998, ["NL"]), film(2, 1998, ["NL"]), film(3, 1998, ["NL"]), film(4, 1998, ["BE"]),
+      { ...film(5, 1998, ["NL"]), dismissed: true }, { ...film(6, 1998, ["NL"]), status: "seen" as const }, film(7, 1998, ["NL"]),
+    ];
+    const filters = { ...criteria, requiredCountries: ["NL"] };
+    const policy = { referenceDate: "2026-11-28", excludedIds: new Set([7]) };
+    const run = (recent: number[], exposure?: typeof history) =>
+      diagnoseRecommendation(catalogue, [], filters, new Set(recent), policy, tonightAffinityModel, tonightRanking, selectionPreferences, 10, undefined, exposure);
+    const before = run([]);
+    const after = run([], history);
+    expect(before.exclusions).toEqual(after.exclusions);
+    expect(before.result.films.map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(after.result.films.map(({ id }) => id)).toEqual([2, 3, 1]);
+    expect(after.steps[0].ranking[0].exposurePenalty).toBeUndefined();
+    expect(after.steps[0].ranking.find(({ id }) => id === 1)?.exposurePenalty).toBeCloseTo(0.175);
+    expect(run([2], history).result.films.map(({ id }) => id)).toEqual([3, 1]);
+  });
+
+  it("borne le coût et conserve le meilleur film si l’écart est important", () => {
+    const catalogue = [film(1, 1998), film(2, 1998)];
+    catalogue[1].metadata.reputation = { source: "TMDB", average: 7.5, count: 80 };
+    const trace = diagnoseRecommendation(catalogue, [], criteria, new Set(), { referenceDate: "2026-11-28" },
+      tonightAffinityModel, tonightRanking, selectionPreferences, 10, undefined, {
+        counts: new Map([[1, 12]]), saved: new Set(),
+      });
+    expect(trace.result.films[0].id).toBe(1);
+    expect(trace.steps[0].ranking[0].exposurePenalty).toBeCloseTo(0.525);
+  });
+});

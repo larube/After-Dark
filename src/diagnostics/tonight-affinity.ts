@@ -1,10 +1,10 @@
 import { desc, eq, lt } from "drizzle-orm";
 import { z } from "zod";
 import { franchiseExclusions } from "../db/franchises";
-import { readCatalogue } from "../db/recommendations";
+import { readCatalogue, readSelectionExposure } from "../db/recommendations";
 import { moodSessions, recommendationHistory } from "../db/schema";
 import { affinityModels, catalogueFrequency, type TonightAffinityModel } from "../domain/affinity";
-import { diagnoseRecommendation, engineVersion, previousCompositionEngineVersion, previousGenreEngineVersion, tonightAffinityModel, tonightRanking, type RankingPolicy } from "../domain/recommendation";
+import { diagnoseRecommendation, engineVersion, previousRenewalEngineVersion, previousCompositionEngineVersion, previousGenreEngineVersion, tonightAffinityModel, tonightRanking, type RankingPolicy } from "../domain/recommendation";
 import { previousEditorialPolicy } from "../domain/selection-category";
 import { criteriaSchema, recentSelectionLimit, selectionSize } from "../shared/recommendation";
 import { withLocalSnapshot } from "./cli";
@@ -25,7 +25,7 @@ const captureSchema = z.object({
 
 export async function compareTonightAffinity(sqlite: string, rawCapture: unknown) {
   const capture = captureSchema.parse(rawCapture);
-  const currentEditorial = [engineVersion, previousCompositionEngineVersion, previousGenreEngineVersion].some((version) => version === capture.engineVersion);
+  const currentEditorial = [engineVersion, previousRenewalEngineVersion, previousCompositionEngineVersion, previousGenreEngineVersion].some((version) => version === capture.engineVersion);
   const editorial = currentEditorial ? undefined : previousEditorialPolicy;
   return withLocalSnapshot(sqlite, async (db) => {
     const session = await db.select({ id: moodSessions.id }).from(moodSessions).where(eq(moodSessions.date, capture.date)).get();
@@ -35,8 +35,9 @@ export async function compareTonightAffinity(sqlite: string, rawCapture: unknown
       .orderBy(desc(recommendationHistory.moodSessionId), recommendationHistory.rank).limit(capture.recentLimit);
     const { catalogue, signals, movies } = await readCatalogue(db);
     const excludedIds = await franchiseExclusions(db, movies);
-    const policy = { referenceDate: capture.date.slice(0, 10), excludedIds, genreTagsOnly: capture.engineVersion !== engineVersion && capture.engineVersion !== previousCompositionEngineVersion };
+    const policy = { referenceDate: capture.date.slice(0, 10), excludedIds, genreTagsOnly: ![engineVersion, previousRenewalEngineVersion, previousCompositionEngineVersion].some((version) => version === capture.engineVersion) };
     const recent = new Set(history.map(({ id }) => id));
+    const exposure = capture.engineVersion === engineVersion && !capture.allowRecent ? await readSelectionExposure(db, session.id) : undefined;
     const byId = new Map(catalogue.map((film) => [film.id, film]));
     const hasVotes = (id: number) => (byId.get(id)?.metadata.reputation?.count ?? 0) > 0;
     const catalogueStats = catalogueFrequency(catalogue);
@@ -77,7 +78,7 @@ export async function compareTonightAffinity(sqlite: string, rawCapture: unknown
       capturedTitles: capture.selected.map(({ title }) => title),
       ...(capture.criteria.selectionCategory ? { selectionCategory: capture.criteria.selectionCategory } : {}),
       variants: variants.map(({ model, ranking }) => {
-        const run = (pool: typeof catalogue) => diagnoseRecommendation(pool, signals, capture.criteria, recent, policy, model, ranking, capture.preferences, capture.size, editorial);
+        const run = (pool: typeof catalogue) => diagnoseRecommendation(pool, signals, capture.criteria, recent, policy, model, ranking, capture.preferences, capture.size, editorial, exposure);
         const trace = run(catalogue);
         const withoutVotes = run(masked);
         const top = trace.base.slice(0, 35);

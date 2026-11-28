@@ -8,7 +8,7 @@ import { enrichNext } from "../src/main/enrichment";
 import { setFranchisePreference } from "../src/db/franchises";
 import { engineVersion, recommend, tonightAffinityModel, tonightRanking } from "../src/domain/recommendation";
 import { saveFeedback } from "../src/db/feedback";
-import { cacheFilm, readCatalogue } from "../src/db/recommendations";
+import { cacheFilm, readCatalogue, readSelectionExposure } from "../src/db/recommendations";
 import { moodSessions, recommendationHistory } from "../src/db/schema";
 import { importProfile } from "../src/import/profile";
 import { recommendationPoster } from "../src/main/posters";
@@ -152,6 +152,26 @@ describe("intégration TMDB et SQLite", () => {
     expect((await enrichmentQueue(database.db)).pending).toHaveLength(1);
     expect(await enrichNext(database.db, async () => client, () => true, (write) => write())).toBe("waiting");
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("cumule l’exposition SQLite et respecte les intentions et séances actives", async () => {
+    const { db } = database;
+    await cacheFilm(db, remote);
+    const { films: [film] } = await findTonight(db, criteria, async () => undefined, now);
+    const capture = await db.select().from(moodSessions).get();
+    await findTonight(db, criteria, async () => undefined, now, true);
+    const context = () => readSelectionExposure(db);
+    expect((await context()).counts.get(film.id)).toBe(2);
+    expect((await readSelectionExposure(db, capture!.id)).counts.size).toBe(0);
+    await saveFeedback(db, { action: "intention", movieId: film.id, intention: "watch_later" });
+    expect((await context()).saved.has(film.id)).toBe(true);
+    await saveFeedback(db, { action: "intention", movieId: film.id, intention: "tonight" });
+    expect((await context()).saved.has(film.id)).toBe(true);
+    await saveFeedback(db, { action: "intention", movieId: film.id, intention: "not_interested" });
+    expect((await context()).saved.has(film.id)).toBe(false);
+    expect((await findTonight(db, criteria, async () => undefined, now, true)).films).toHaveLength(0);
+    await saveFeedback(db, { action: "launch", movieId: film.id });
+    expect((await context()).saved.has(film.id)).toBe(true);
   });
 
   it("préserve le cache hors ligne, enregistre critères et version, évite les répétitions", async () => {
