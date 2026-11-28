@@ -191,7 +191,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
 ) {
   const editorial = { ...productionEditorialPolicy, ...experiment };
   const traits = buildAffinity(signals, undefined, model !== "current");
-  const frequency = model === "rarity" || model === "hybrid" || model === "personal" ? catalogueFrequency(catalogue) : undefined;
+  const frequency = model === "rarity" || model === "hybrid" || model === "personal" || model === "specificity" ? catalogueFrequency(catalogue) : undefined;
   const candidates = catalogue.map((film) => candidateEligibility(film, criteria, policy));
   if (trace) trace.candidates = candidates;
   const eligibleFilms = catalogue.filter((film, index) => !Object.values(candidates[index].causes).some(Boolean));
