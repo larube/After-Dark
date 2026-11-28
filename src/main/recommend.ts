@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { CinemaDatabase } from "../db/client";
-import { readCatalogue, readHistory, saveRecommendation } from "../db/recommendations";
+import { readCatalogue, readHistory, readSelectionExposure, saveRecommendation } from "../db/recommendations";
 import { filmFranchise } from "../domain/franchises";
 import { selectionPreferences, type TonightPreferences } from "../domain/tonight-preferences";
 import { tonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
@@ -45,8 +45,9 @@ export async function findTonight(
   const selection = { ...selectionPreferences, ...preferences };
   const args = [state.catalogue, state.signals, criteria, recent,
     { referenceDate: date.slice(0, 10), excludedIds: blocked }, tonightAffinityModel, tonightRanking, selection, selectionSize] as const;
-  const trace = onDiagnostic ? diagnoseRecommendation(...args) : undefined;
-  const result = { ...(trace?.result ?? recommend(...args)), connection: report.connection };
+  const exposure = allowRecent ? undefined : await readSelectionExposure(db);
+  const trace = onDiagnostic ? diagnoseRecommendation(...args, undefined, exposure) : undefined;
+  const result = { ...(trace?.result ?? recommend(...args, exposure)), connection: report.connection };
   await saveRecommendation(db, criteria, result, date);
   if (trace && onDiagnostic) {
     try {

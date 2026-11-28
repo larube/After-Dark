@@ -5,9 +5,10 @@ import { recommendationHistory } from "../db/schema";
 import { z } from "zod";
 import type { CinemaDatabase } from "../db/client";
 import { franchiseExclusions } from "../db/franchises";
-import { readCatalogue, readHistory } from "../db/recommendations";
-import { diagnoseRecommendation, engineVersion, previousCompositionEngineVersion, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
+import { readCatalogue, readHistory, readSelectionExposure } from "../db/recommendations";
+import { diagnoseRecommendation, engineVersion, previousRenewalEngineVersion, previousCompositionEngineVersion, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
 import { matchesSelectionGenre, type EditorialExperiment } from "../domain/selection-category";
+import type { SelectionExposure } from "../domain/selection-renewal";
 import { decadeOf, selectionPreferences, tonightDefaults } from "../domain/tonight-preferences";
 import { discoveryQueries } from "../main/tmdb";
 import { criteriaSchema, recentSelectionLimit, selectionCategories, selectionSize, type Criteria, type SelectionCategory } from "../shared/recommendation";
@@ -33,11 +34,12 @@ function distribution(values: (number | undefined)[]) {
 }
 
 export function auditSelection(snapshot: Snapshot, criteria: Criteria, referenceDate: string,
-  options?: { experiment?: EditorialExperiment; category?: "classics" | "gems"; recentEntries?: number[]; engineVersion?: string }) {
+  options?: { experiment?: EditorialExperiment; category?: "classics" | "gems"; recentEntries?: number[]; engineVersion?: string; exposure?: SelectionExposure }) {
   const { catalogue, signals, recent, excludedIds, round } = snapshot;
-  const policy = { referenceDate, excludedIds, genreTagsOnly: !!options?.engineVersion && ![engineVersion, previousCompositionEngineVersion].includes(options.engineVersion) };
-  const run = (input: Criteria, history: ReadonlySet<number>) =>
-    diagnoseRecommendation(catalogue, signals, input, history, policy, tonightAffinityModel, tonightRanking, !options?.engineVersion || options.engineVersion === engineVersion ? selectionPreferences : tonightDefaults, selectionSize, options?.experiment);
+  const policy = { referenceDate, excludedIds, genreTagsOnly: !!options?.engineVersion && ![engineVersion, previousRenewalEngineVersion, previousCompositionEngineVersion].includes(options.engineVersion) };
+  const preferences = !options?.engineVersion || [engineVersion, previousRenewalEngineVersion].includes(options.engineVersion) ? selectionPreferences : tonightDefaults;
+  const run = (input: Criteria, history: ReadonlySet<number>, exposure = options?.exposure) =>
+    diagnoseRecommendation(catalogue, signals, input, history, policy, tonightAffinityModel, tonightRanking, preferences, selectionSize, options?.experiment, exposure);
   const byId = new Map(catalogue.map((film) => [film.id, film]));
   const neutral = { ...criteria, mood: "surprise" as const, selectionCategory: undefined };
   const year = Number(referenceDate.slice(0, 4));
@@ -77,8 +79,12 @@ export function auditSelection(snapshot: Snapshot, criteria: Criteria, reference
     const selected = selections(rotated);
     const withoutRotation = selections(unrotated);
     const admissible = eligible(unrotated);
+    const nextExposure = options?.exposure && { ...options.exposure, counts: new Map(options.exposure.counts) };
+    for (const { id } of selected) {
+      nextExposure?.counts.set(id, (nextExposure.counts.get(id) ?? 0) + 1);
+    }
     const next = options?.recentEntries ? run(input,
-      new Set([...selected.map(({ id }) => id), ...options.recentEntries].slice(0, recentSelectionLimit))) : undefined;
+      new Set([...selected.map(({ id }) => id), ...options.recentEntries].slice(0, recentSelectionLimit)), nextExposure) : undefined;
     const state = {
       next: next ? { admissible: eligible(next).length, status: next.result.status, selected: selections(next) } : undefined,
       candidates: options ? admissible.map((id) => ({ id, title: byId.get(id)!.title, affinity: base.get(id)!.affinity.score })) : undefined,
@@ -216,7 +222,7 @@ export async function writeSelectionAudit(options: { sqlite: string; output: str
   const criteria = criteriaSchema.parse(options.criteria ?? defaultSelectionCriteria);
   if (criteria.mood !== "surprise") throw new Error("Utilisez mood: surprise et les filtres communs aux huit catégories.");
   const audit = await withLocalSnapshot(options.sqlite, async (db) =>
-    auditSelection(await readSelectionSnapshot(db), criteria, date));
+    auditSelection(await readSelectionSnapshot(db), criteria, date, { exposure: await readSelectionExposure(db) }));
   const directory = await reportDirectory(options.output, true);
   const write = (name: string, body: string) => writeFile(join(directory, name), body, { flag: "wx", mode: 0o600 });
   await write("selection-audit.md", selectionMarkdown(audit));

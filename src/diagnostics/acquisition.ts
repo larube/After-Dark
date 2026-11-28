@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { openDatabase } from "../db/client";
-import { readCatalogue, readHistory, saveRecommendation } from "../db/recommendations";
+import { readCatalogue, readHistory, readSelectionExposure, saveRecommendation } from "../db/recommendations";
 import { acquisitionPolicy } from "../domain/acquisition-policy";
 import { acquisitionProfile } from "../domain/acquisition-profile";
 import { diagnoseRecommendation, engineVersion, tonightAffinityModel, tonightRanking, type Film } from "../domain/recommendation";
@@ -71,7 +71,7 @@ export async function compareAcquisition(options: {
               history.round, options.date, options.client, tonightDefaults, { strategy, budget: options.budget });
 
             const trace = diagnoseRecommendation(state.catalogue, state.signals, input, history.recent,
-              { referenceDate, excludedIds: blocked }, tonightAffinityModel, tonightRanking, selectionPreferences, selectionSize);
+              { referenceDate, excludedIds: blocked }, tonightAffinityModel, tonightRanking, selectionPreferences, selectionSize, undefined, await readSelectionExposure(db));
             await saveRecommendation(db, input, { ...trace.result, connection: report.connection }, options.date.toISOString());
 
             const milliseconds = Math.round(performance.now() - timer);
