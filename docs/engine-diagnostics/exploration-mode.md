@@ -6,9 +6,9 @@
 
 Exploration part du catalogue local. Les exclusions, les contraintes obligatoires et le seuil de pertinence de Sélection sont appliqués avant de diversifier. Un film doit aussi avoir un synopsis et au moins un genre renseigné. Une affiche reste facultative. Les films jamais proposés dans Sélection passent en premier. Si ce vivier manque, la page annonce le nombre de films repris du passé. La rotation protège toujours les trente dernières propositions et une liste peut rester incomplète.
 
-La sélection répartit les propositions en fonction des genres, pays, réalisateurs et décennies déjà représentés. Les pays des coproductions sont pris en compte et un champ inconnu ne rapporte aucun avantage de diversification. À nouveauté égale, l’ambiance à éviter réduit la priorité. Les préférences de pays et de langue départagent des niveaux de diversité équivalents. La date et le prochain numéro de séance donnent la graine de départage. Chaque carte indique si le film est inédit dans Sélection ou repris d'une séance ancienne. **Informations** reprend les raisons et avertissements disponibles dans le moteur.
+La sélection répartit les propositions en fonction des genres, pays, réalisateurs et décennies déjà représentés. Les pays des coproductions sont pris en compte et un champ inconnu ne rapporte aucun avantage de diversification. À nouveauté égale, l’ambiance à éviter réduit la priorité. Les préférences de pays et de langue interviennent dans le départage. La date et le prochain numéro de séance donnent la graine de départage. Chaque carte indique si le film est inédit dans Sélection ou repris d'une séance ancienne. **Informations** reprend les raisons et avertissements disponibles dans le moteur.
 
-## Vérification sur six séances
+## Vérification PR45 sur six séances
 
 Test effectué dans Electron sur deux copies du même catalogue local, avec le profil et l’historique de départ identiques. Aucun filtre supplémentaire et aucune acquisition TMDB. Chaque parcours avance son propre historique à partir du même point de départ. Les titres affichés ont été vérifiés dans l’ordre des rangs enregistrés en SQLite.
 
