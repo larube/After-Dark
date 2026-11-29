@@ -120,11 +120,14 @@ export function Results({ category, headingRef, result, posters, selectionNumber
       </p>}
       {result.status !== "ready" && <div className="empty"><h3>{empty[result.status][0]}</h3>
         <p>{exploration && result.status === "exhausted" ? "Tous les films admissibles figurent dans l’historique récent. Modifie les filtres ou reviens après d’autres sélections."
+          : exploration && result.status === "no-match" ? "Aucun film assez proche de tes goûts avec les données et les filtres actuels."
           : result.status === "no-match" && category && category !== "personal"
           ? `Aucun film admissible pour « ${selectionModes[category]} » avec les données et les filtres actuels.` : empty[result.status][1]}</p>
       </div>}
       {category && category !== "personal" && result.films.length > 0 && result.films.length < selectionSize &&
-        <p className="profile-note">{result.films.length} sur {selectionSize} proposés pour « {selectionModes[category]} » avec les critères actuels et l’historique récent.</p>}
+        <p className="profile-note">{result.films.length} sur {selectionSize} proposés pour « {selectionModes[category]} »
+          {exploration ? ". Les autres films ne passent pas le seuil de pertinence ou sont écartés par les critères et l’historique récent."
+            : " avec les critères actuels et l’historique récent."}</p>}
       {result.films.length > 0 && <div className="film-list" key={selectionNumber}>
         <div className="featured">
           <RecommendationCard key={result.films[0].id} film={result.films[0]} image={posters?.[result.films[0].id]} actions={filmActions(result.films[0], loading)} exploration={exploration} />
