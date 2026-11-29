@@ -534,8 +534,8 @@ describe("Découverte éditoriale", () => {
     requiredCountries: ["FR"], requiredLanguages: ["fr"], maxMinutes: 120,
   });
   const evidence = "Une enquêtrice remonte la piste d’un dossier oublié";
-  const suggestion = (id: number, excerpt = evidence) => ({
-    id, angle: "premise", evidence: excerpt, referenceId: null, referenceEvidence: null, uncertainty: "none",
+  const suggestion = (id: number, excerpt = 1) => ({
+    id, angle: "premise", excerpt, referenceId: null, referenceExcerpt: null, uncertainty: "none",
   });
   const baseId = 800_000;
   async function populate() {
@@ -562,9 +562,11 @@ describe("Découverte éditoriale", () => {
     const { db } = database;
     const tmdb = vi.fn(async () => undefined);
     const provider = vi.fn(async (context: string) => {
-      const { candidates } = JSON.parse(context) as { candidates: { id: number }[] };
-      expect(candidates.map(({ id }) => id).sort((a, b) => a - b)).toEqual(Array.from({ length: 10 }, (_, i) => baseId + 8 + i));
-      return { suggestions: candidates.sort((a, b) => b.id - a.id).map(({ id }) => suggestion(id)) };
+      const { candidates } = JSON.parse(context) as { candidates: { id: number; title: string }[] };
+      const number = ({ title }: { title: string }) => Number(title.split(" ")[1]);
+      expect(candidates.map(({ id }) => id)).toEqual(Array.from({ length: 10 }, (_, i) => i + 1));
+      expect(candidates.map(number).sort((a, b) => a - b)).toEqual(Array.from({ length: 10 }, (_, i) => 8 + i));
+      return { suggestions: candidates.sort((a, b) => number(b) - number(a)).map(({ id }) => suggestion(id)) };
     });
     const getEditorial = vi.fn(async () => provider);
     const run = () => findTonight(db, editorialCriteria, tmdb, now, true, undefined, undefined, false, getEditorial);
@@ -584,23 +586,37 @@ describe("Découverte éditoriale", () => {
     expect(getEditorial).toHaveBeenCalledTimes(1);
   });
 
-  it("retire les identifiants inventés ou dupliqués, les citations inventées et les films devenus refusés", async () => {
+  it("garde les propositions valides sans réparer les autres et journalise uniquement leurs catégories", async () => {
     await populate();
     const { db } = database;
     const { movies } = await readCatalogue(db);
     const id = movies.find(({ tmdbId }) => tmdbId === baseId + 8)!.id;
-    const invalid = { suggestions: [
-      suggestion(baseId + 8), suggestion(baseId + 9), suggestion(baseId + 9),
-      suggestion(baseId + 10, "Un fait inventé par le modèle"), suggestion(123),
-    ] };
-    const provider = vi.fn(async (_context: string, repair: boolean) => {
-      if (!repair) await saveFeedback(db, { action: "intention", movieId: id, intention: "not_interested" });
-      return invalid;
+    vi.stubEnv("AFTER_DARK_EDITORIAL_DIAGNOSTIC", "1");
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    const provider = vi.fn(async (context: string) => {
+      const { candidates } = JSON.parse(context) as { candidates: { id: number; title: string }[] };
+      const number = (n: number) => candidates.find(({ title }) => title === `Chronique ${n}`)!.id;
+      await saveFeedback(db, { action: "intention", movieId: id, intention: "not_interested" });
+      return { suggestions: [
+        suggestion(number(8)), { id: number(9) }, suggestion(number(9)), suggestion(number(9)),
+        suggestion(number(10), 99), suggestion(123),
+        { ...suggestion(number(11)), referenceId: 99, referenceExcerpt: 1 },
+      ] };
     });
-    const result = await findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
-    expect(result.films.map(({ title }) => title)).toEqual(["Chronique 9"]);
-    expect(provider.mock.calls.map(([, repair]) => repair)).toEqual([false, true]);
-    expect(await db.select().from(recommendationHistory)).toHaveLength(1);
+    try {
+      const result = await findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
+      expect(result.films.map(({ title }) => title)).toEqual(["Chronique 9"]);
+      expect(result.films[0].reasons[0]).toContain(evidence);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(await db.select().from(recommendationHistory)).toHaveLength(1);
+      expect(log).toHaveBeenCalledWith("Diagnostic éditorial", JSON.stringify({
+        received: 7, accepted: 1, rejected: 6,
+        failures: { no_longer_eligible: 1, invalid_format: 1, duplicate: 1, candidate_excerpt: 1, unknown_id: 1, reference_excerpt: 1 },
+      }));
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("ne persiste rien si le fournisseur est indisponible ou si deux réponses sont invalides", async () => {
@@ -609,8 +625,8 @@ describe("Découverte éditoriale", () => {
     const run = (provider: () => Promise<unknown>) =>
       findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
     await expect(run(async () => { throw new Error("Indisponible"); })).rejects.toThrow("Indisponible");
-    const malformed = vi.fn(async () => ({ suggestions: [{ id: baseId + 8 }] }));
-    await expect(run(malformed)).rejects.toThrow("aucune proposition éditoriale vérifiable");
+    const malformed = vi.fn().mockResolvedValueOnce({ suggestions: [{ id: 1 }] }).mockResolvedValueOnce({ suggestions: [] });
+    await expect(run(malformed)).rejects.toThrow("format inattendu, liste vide");
     expect(malformed).toHaveBeenCalledTimes(2);
     expect(await db.select().from(moodSessions)).toEqual([]);
   });

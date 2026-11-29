@@ -6,13 +6,15 @@ export const editorialAngles = {
   humor: "Piste d’humour", narrative: "Piste narrative", direction: "Rapprochement de réalisation",
 } as const;
 
+export const editorialSuggestionSchema = z.strictObject({
+  id: z.number().int().positive(),
+  angle: z.enum(Object.keys(editorialAngles) as (keyof typeof editorialAngles)[]),
+  excerpt: z.number().int().positive(),
+  referenceId: z.number().int().positive().nullable(),
+  referenceExcerpt: z.number().int().positive().nullable(),
+  uncertainty: z.enum(["limited_evidence", "different_tone", "none"]),
+});
+
 export const editorialReplySchema = z.strictObject({
-  suggestions: z.array(z.strictObject({
-    id: z.number().int().positive(),
-    angle: z.enum(Object.keys(editorialAngles) as (keyof typeof editorialAngles)[]),
-    evidence: z.string().trim().min(12).max(145),
-    referenceId: z.number().int().positive().nullable(),
-    referenceEvidence: z.string().trim().min(12).max(145).nullable(),
-    uncertainty: z.enum(["limited_evidence", "different_tone", "none"]),
-  })).max(selectionSize),
+  suggestions: z.array(editorialSuggestionSchema).max(selectionSize),
 });

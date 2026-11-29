@@ -112,9 +112,11 @@ Gardez le fichier hors Git et limitez son accès avec `chmod 600`. La variable `
 
 Dans **Sélection**, choisissez **Découverte éditoriale**, affinez les filtres si nécessaire, puis cliquez sur **Découvrir 10 films**. Ce lancement opt-in transmet à OpenAI les critères, jusqu’à huit exemples de films appréciés, quatre déceptions et 48 candidats documentés du catalogue local. Les notes chiffrées, commentaires, identifiants du profil et historique détaillé restent locaux. Le mode demande `store: false` à l’API. Les règles de traitement et de rétention du fournisseur restent applicables.
 
-Le modèle ordonne les films et propose un angle éditorial appuyé sur de courts extraits. After Dark vérifie les extraits, les identités TMDB déjà établies et les exclusions avant d’ajouter les propositions au même historique que les autres modes. Les rapprochements sont des pistes de lecture. Une liste peut être partielle si le vivier ou les propositions vérifiables sont insuffisants.
+Le modèle ordonne les films avec des numéros temporaires et choisit de courts passages numérotés. After Dark retrouve les textes et les identités TMDB dans le catalogue local, puis revérifie les exclusions avant d’ajouter les propositions à l’historique commun. Les rapprochements sont des pistes de lecture. Une liste peut être partielle si le vivier ou les propositions vérifiables sont insuffisants.
 
 Le prototype utilise [GPT‑4o mini](https://developers.openai.com/api/docs/models/gpt-4o-mini), jusqu’à 2 200 jetons de sortie par appel, avec 45 secondes au total et au plus un nouvel appel pour réparer une réponse invalide. À 10 000 jetons en entrée et 1 500 en sortie, comptez environ **0,0024 USD** par appel au tarif standard de 0,15/0,60 USD par million de jetons. Le coût réel dépend du contexte, du tarif en vigueur et d’un éventuel second appel. [Tarifs API OpenAI](https://developers.openai.com/api/docs/pricing)
+
+Pour diagnostiquer temporairement un échec, lancez `AFTER_DARK_EDITORIAL_DIAGNOSTIC=1 npm start` depuis le terminal. Chaque réponse produit une ligne avec les nombres de propositions reçues, acceptées et refusées, et les catégories d’échec. La clé, le profil et le texte des réponses restent hors de ce journal. Relancez sans cette variable pour désactiver le diagnostic.
 
 ### Enrichissement du profil
 
