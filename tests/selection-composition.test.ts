@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compositionWinner as pick } from "../src/domain/selection-composition";
+import { explorationPicker } from "../src/domain/exploration";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking, type Film } from "../src/domain/recommendation";
 import { selectionPreferences, tonightDefaults } from "../src/domain/tonight-preferences";
 import { criteriaSchema, metadataSchema, recentSelectionLimit } from "../src/shared/recommendation";
@@ -15,6 +16,25 @@ const compositionWinner = (rows: ReturnType<typeof row>[], selected: { film: Fil
   pick(rows, selected, filters, tonightDefaults.repeatedDecadePenalty);
 const old = [film(10, 1977), film(11, 1979)].map((film) => ({ film }));
 const dutch = [film(12, 2001, ["NL"]), film(13, 2002, ["NL"])].map((film) => ({ film }));
+
+it("diversifie Exploration entre inédits et reproduit le choix à graine égale", () => {
+  const a = film(1, 2000, ["FR"]);
+  a.metadata = { ...a.metadata, genres: ["Thriller"], directors: ["A"] };
+  const similar = { ...a, id: 2 };
+  const different = film(3, 1990, ["FR", "JP"]);
+  different.metadata = { ...different.metadata, genres: ["Drame"], directors: ["B"] };
+  const old = { ...different, id: 4, year: 2010 };
+  const history = { counts: new Map([[4, 1]]), saved: new Set<number>(), sessionSeed: "exploration-a" };
+  const pool = [similar, different, old];
+  const input = pool.map(({ id }) => ({ id, preference: 0, avoided: 0 }));
+  const run = () => {
+    const picker = explorationPicker([a, ...pool], history);
+    expect(picker.choose([{ id: a.id, preference: 0, avoided: 0 }])).toBe(a.id);
+    return [picker.choose(input), picker.choose(input.filter(({ id }) => id !== 3))];
+  };
+  expect(run()).toEqual([3, 2]);
+  expect(run()).toEqual([3, 2]);
+});
 
 describe("composition de Sélection", () => {
   it("privilégie un film moderne comparable à partir du troisième film ancien", () => {

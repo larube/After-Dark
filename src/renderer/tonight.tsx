@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
-import { selectionSize, type Criteria, type Recommendation, type SelectionCategory } from "../shared/recommendation";
+import { selectionSize, type Criteria, type Recommendation, type SelectionMode } from "../shared/recommendation";
 import { CategorySelector, FilterPanel } from "./controls";
 import { defaultFilters, readCriteria } from "./criteria";
 import { Results } from "./results";
@@ -7,7 +7,7 @@ import { Results } from "./results";
 export function Tonight({ ready, onComplete, filmActions }: {
   ready: boolean; onComplete: () => void; filmActions: (film: Recommendation["films"][number], loading: boolean) => ReactNode;
 }) {
-  const [category, setCategory] = useState<SelectionCategory>("personal");
+  const [category, setCategory] = useState<SelectionMode>("personal");
   const [filters, setFilters] = useState(defaultFilters);
   const [result, setResult] = useState<Recommendation>();
   const [selectionNumber, setSelectionNumber] = useState(0);

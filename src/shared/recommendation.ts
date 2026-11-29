@@ -11,6 +11,8 @@ export const selectionCategories = {
   thriller: "Thriller", drama: "Drame", horror: "Horreur", scifi: "SF / Fantastique",
 } as const;
 export type SelectionCategory = keyof typeof selectionCategories;
+export const selectionModes = { ...selectionCategories, exploration: "Exploration" } as const;
+export type SelectionMode = keyof typeof selectionModes;
 
 const mood = z.enum(["surprise", "laugh", "tension", "strange", "emotion", "immersion"]);
 const codes = z.array(z.string().regex(/^[A-Z]{2}$/)).max(20);
@@ -23,7 +25,7 @@ export const legacyCriteriaSchema = z.strictObject({
   preferredLanguages: languages, requiredLanguages: languages,
 });
 export const criteriaSchema = legacyCriteriaSchema.extend({
-  selectionCategory: z.enum(Object.keys(selectionCategories) as SelectionCategory[]).optional(),
+  selectionCategory: z.enum(Object.keys(selectionModes) as SelectionMode[]).optional(),
 }).refine(({ mood, selectionCategory }) => !selectionCategory || mood === "surprise", {
   path: ["mood"], message: "Une catégorie de Sélection utilise le classement personnalisé sans bonus d’ambiance.",
 });
@@ -61,6 +63,7 @@ export const recommendationSchema = z.strictObject({
   connection: z.enum(["online", "cached", "unconfigured", "offline", "limited", "unauthorized", "unavailable"]),
   personalized: z.boolean(),
   status: z.enum(["ready", "empty", "no-match", "exhausted"]),
+  exploration: z.object({ previouslyOffered: z.number().int().min(0).max(selectionSize) }).optional(),
   films: z.array(z.strictObject({
     id: z.number().int(), title: z.string(), year: z.number().int().nullable(),
     metadata: metadataSchema, posterData: posterDataSchema.optional(),

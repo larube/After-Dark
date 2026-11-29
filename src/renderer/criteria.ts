@@ -1,4 +1,4 @@
-import { criteriaSchema, type SelectionCategory } from "../shared/recommendation";
+import { criteriaSchema, type SelectionMode } from "../shared/recommendation";
 
 export const durations = [
   [90, "1 h 30"], [105, "1 h 45"], [120, "2 h"],
@@ -19,7 +19,7 @@ export const defaultFilters: SessionFilters = {
   countriesRequired: false, languagesRequired: false,
 };
 
-export function readCriteria(filters: SessionFilters, selectionCategory: SelectionCategory) {
+export function readCriteria(filters: SessionFilters, selectionCategory: SelectionMode) {
   const { duration, avoid, countries, languages, countriesRequired, languagesRequired } = filters;
   return criteriaSchema.safeParse({
     mood: "surprise", selectionCategory,
