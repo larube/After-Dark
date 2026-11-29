@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { z } from "zod";
 import { editorialReplySchema } from "../shared/editorial";
 
-export type EditorialProvider = (context: string, repair: boolean) => Promise<unknown>;
+import { loadEditorialProfile, type LocalEditorialProfile } from "./editorial-profile";
+
+export type EditorialProvider = ((context: string, repair: boolean) => Promise<unknown>) & {
+  localProfile?: LocalEditorialProfile;
+};
 
 export class EditorialError extends Error {}
 
@@ -41,11 +45,14 @@ export async function localEditorial(directory: string, cancellation?: AbortSign
       ? "Découverte éditoriale non configurée. Ajoute editorial.json au dossier de données d’After Dark."
       : "La configuration locale de Découverte éditoriale est invalide.");
   }
+  const localProfile = await loadEditorialProfile(directory).catch(() => {
+    throw new EditorialError("Le profil éditorial local est illisible, invalide ou trop volumineux (32 Kio maximum).");
+  });
   const { $schema: schemaVersion, ...schema } = z.toJSONSchema(editorialReplySchema);
   void schemaVersion;
   const deadline = AbortSignal.timeout(45_000);
   const signal = cancellation ? AbortSignal.any([deadline, cancellation]) : deadline;
-  return async (context, repair) => {
+  const provider: EditorialProvider = async (context, repair) => {
     let response: Response;
     try {
       response = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -57,7 +64,9 @@ export async function localEditorial(directory: string, cancellation?: AbortSign
             name: "editorial_selection", strict: true, schema,
           } },
           messages: [
-            { role: "system", content: instructions + (repair ? "\nNouvelle tentative : respecte le schéma JSON et donne des titres et années précis." : "") },
+            { role: "system", content: instructions + (localProfile
+              ? "\nLe profil éditorial complète les données SQLite. Traite ses goûts, réserves et contre-exemples comme des indications souples. Envie et peut-être expriment un intérêt pour une proposition, sans prouver un visionnage."
+              : "") + (repair ? "\nNouvelle tentative : respecte le schéma JSON et donne des titres et années précis." : "") },
             { role: "user", content: context },
           ],
         }),
@@ -91,4 +100,6 @@ export async function localEditorial(directory: string, cancellation?: AbortSign
       throw new EditorialResponseError("invalid_json");
     }
   };
+  provider.localProfile = localProfile;
+  return provider;
 }

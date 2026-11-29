@@ -13,6 +13,7 @@ import { AmbiguousMovie } from "../import/profile";
 import { decadeOf, type TonightPreferences } from "../domain/tonight-preferences";
 import { editorialGenerationLimit, editorialSuggestionSchema } from "../shared/editorial";
 import { recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
+import { matchesEditorialExclusion } from "./editorial-profile";
 import { EditorialError, EditorialResponseError, type EditorialProvider } from "./editorial-provider";
 import { TmdbError, type TmdbClient, type TmdbFilm } from "./tmdb";
 import type { z } from "zod";
@@ -108,6 +109,7 @@ const failureLabels = {
   empty: "liste vide", duplicate: "doublon", ambiguous: "identité ambiguë", unmatched: "film non confirmé par TMDB",
   no_longer_eligible: "film exclu ou incompatible", period: "limite de période dépassée",
   supplement_unavailable: "complément indisponible",
+  profile_exclusion: "film vu ou refusé dans le profil éditorial",
   known_exclusion: "identité déjà exclue dans le catalogue",
   proposal_limit: "limite de propositions reçues",
   selection_limit: "limite de sélection atteinte", budget: "budget de vérification atteint", tmdb: "vérification TMDB interrompue",
@@ -124,10 +126,11 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
   if (!client) throw new EditorialError("La Découverte éditoriale ouverte exige un jeton TMDB pour vérifier les films.");
   const { signals } = await readCatalogue(db);
   const profile = tasteProfile(signals);
-  const context = { profile, criteria, period: preferences.period && {
+  const provider = await getProvider();
+  const editorialProfile = provider.localProfile;
+  const context = { profile, editorialProfile: editorialProfile?.taste, criteria, period: preferences.period && {
     fromYear: preferences.period.fromYear, maxExceptions: preferences.period.maxExceptions,
   } };
-  const provider = await getProvider();
   const failures: Partial<Record<Failure, number>> = {};
   const reject = (cause: Failure, count = 1) => { failures[cause] = (failures[cause] ?? 0) + count; };
   const verified: { film: TmdbFilm; reason: Suggestion["reason"] }[] = [];
@@ -206,7 +209,7 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
   function report(accepted: number) {
     if (process.env.AFTER_DARK_EDITORIAL_DIAGNOSTIC === "1") {
       console.info("Diagnostic éditorial", JSON.stringify({
-        calls, received, matched: verified.length, accepted, rejected: received - accepted, failures,
+        editorialProfileLoaded: editorialProfile !== undefined, calls, received, matched: verified.length, accepted, rejected: received - accepted, failures,
       }));
     }
   }
@@ -237,6 +240,10 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     const ready = [];
     const used = new Set<number>();
     for (const { film, reason } of verified) {
+      if (editorialProfile && matchesEditorialExclusion(editorialProfile, film)) {
+        record("profile_exclusion");
+        continue;
+      }
       const year = film.year;
       const years = film.releaseYears.filter((other) => year !== undefined && Math.abs(other - year) <= 1);
       if ([film.title, film.originalTitle, ...film.aliases].some((title) => {

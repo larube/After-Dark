@@ -6,3 +6,6 @@ coverage/
 *.sqlite-*
 *.tsbuildinfo
 .DS_Store
+
+# Profil éditorial personnel
+after-dark-editorial-profile-v1.json
