@@ -64,7 +64,7 @@ it("sans preuve ou sans profil, conserve la sélection de référence", () => {
 it("ignore une priorité expérimentale pour toutes les autres catégories", () => {
   for (const category of Object.keys(selectionCategories) as (keyof typeof selectionCategories)[]) {
     if (category === "comedy" || category === "personal") continue;
-    const args = [films, [], { ...criteria, selectionCategory: category }, snapshot.recent, { referenceDate: date },
+    const args = [films, snapshot.signals, { ...criteria, selectionCategory: category }, snapshot.recent, { referenceDate: date },
       tonightAffinityModel, tonightRanking, selectionPreferences, selectionSize, undefined, exposure] as const;
     expect(diagnoseRecommendation(...args, { priority: (id) => id })).toEqual(diagnoseRecommendation(...args));
   }
