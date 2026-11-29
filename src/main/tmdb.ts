@@ -210,9 +210,10 @@ export class TmdbClient {
     if (match && match.year !== undefined && (match.year === year || match.releaseYears.includes(year))) return match;
   }
 
-  async matchEditorialFilm(originalTitle: string, year: number, director: string | null, shouldPause: () => boolean) {
+  async matchEditorialFilm(originalTitle: string, year: number, director: string | null, shouldPause: () => boolean, verifiedIds?: ReadonlySet<number>) {
     const key = normalizeTitle(originalTitle);
-    if (!key || shouldPause()) return { status: "unmatched" } as const;
+    if (shouldPause()) return { status: "budget" } as const;
+    if (!key) return { status: "unmatched" } as const;
     const response = await this.get("search/movie", {
       query: originalTitle, primary_release_year: String(year), include_adult: "false",
     }, results.extend({ total_pages: z.number().int().optional() }));
@@ -230,7 +231,9 @@ export class TmdbClient {
     const ids = exact.size ? exact : plausible;
     if ((response?.total_pages ?? 0) > 1 || ids.size > 1) return { status: "ambiguous" } as const;
     const id = ids.values().next().value;
-    if (id === undefined || shouldPause()) return { status: "unmatched" } as const;
+    if (id === undefined) return { status: "unmatched" } as const;
+    if (verifiedIds?.has(id)) return { status: "duplicate" } as const;
+    if (shouldPause()) return { status: "budget" } as const;
     const film = await this.film(id);
     if (!film || film.year !== year ||
       ![film.originalTitle, film.title, ...film.aliases].some((name) => name && normalizeTitle(name) === key) ||

@@ -615,6 +615,12 @@ describe("Découverte éditoriale ouverte", () => {
     expect(await client.matchEditorialFilm("Titre alternatif", 2010, null, () => false)).toMatchObject({ status: "matched" });
     expect(await client.matchEditorialFilm("Titre approximatif", 2010, null, () => false)).toEqual({ status: "unmatched" });
     expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(await client.matchEditorialFilm("Titre alternatif", 2010, null, () => false, new Set([800001])))
+      .toEqual({ status: "duplicate" });
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    expect(await client.matchEditorialFilm("Titre alternatif", 2010, null, () => fetcher.mock.calls.length >= 6))
+      .toEqual({ status: "budget" });
+    expect(fetcher).toHaveBeenCalledTimes(6);
   });
 
   it("respecte les exclusions après rapprochement des alias et ne conserve que les films présentés", async () => {
@@ -642,10 +648,70 @@ describe("Découverte éditoriale ouverte", () => {
     const result = await run(client, provider);
     expect(result.films.map(({ title }) => title)).toEqual(["Chronique vérifiée 8", "Chronique vérifiée 9"]);
     expect(result.films[0].reasons[0]).toContain("reste à confirmer");
-    expect(provider).toHaveBeenCalledTimes(1);
+    expect(provider).toHaveBeenCalledTimes(2);
     expect(match).toHaveBeenCalledTimes(9);
     expect((await readCatalogue(db)).movies.map(({ tmdbId }) => tmdbId)).toEqual([null, null, 800003, 800008, 800009]);
     expect(await db.select().from(recommendationHistory)).toHaveLength(3);
+  });
+
+  it("écarte une fiche TMDB distincte si un alias attesté et l’année identifient un film vu, sans écarter un remake", async () => {
+    const { db } = database;
+    await importProfile(db, { version: 1, entries: [
+      { movie: { canonicalId: "seen-alias", tmdbId: 700001, displayTitle: "Titre local", year: 2010 }, status: "seen" },
+      { movie: { canonicalId: "tmdb:800001", tmdbId: 800001, displayTitle: "Chronique 1", year: 2010 } },
+    ] });
+    const client = new TmdbClient("test");
+    vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title) => {
+      const number = Number(title.split(" ")[1]);
+      const film = verified(number);
+      film.aliases = ["Titre local"];
+      if (number === 2) { film.year = 2020; film.releaseYears = [2020]; }
+      return { status: "matched", film };
+    });
+    const result = await run(client, async () => ({ suggestions: [guess(1), { ...guess(2), year: 2020 }] }));
+    expect(result.films.map(({ title }) => title)).toEqual(["Chronique vérifiée 2"]);
+    expect((await readCatalogue(db)).catalogue.map(({ status }) => status)).toEqual(["seen", "unknown", "unknown"]);
+  });
+
+  it("complète avec une seule vague et ignore les titres déjà traités", async () => {
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title) => ({
+      status: "matched", film: verified(Number(title.split(" ")[1])),
+    }));
+    const provider = vi.fn()
+      .mockResolvedValueOnce({ suggestions: [guess(1), guess(2)] })
+      .mockResolvedValueOnce({ suggestions: [guess(1), ...Array.from({ length: 12 }, (_, i) => guess(i + 3))] });
+    expect((await run(client, provider)).films).toHaveLength(10);
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(provider.mock.calls[1][0]).alreadyProposed).toEqual([
+      { originalTitle: "Chronique 1", year: 2010 }, { originalTitle: "Chronique 2", year: 2010 },
+    ]);
+    expect(match.mock.calls.filter(([title]) => title === "Chronique 1")).toHaveLength(1);
+    expect(await database.db.select().from(moodSessions)).toHaveLength(1);
+  });
+
+  it("conserve la liste partielle et compte les candidats non vérifiés après épuisement du budget", async () => {
+    const client = new TmdbClient("test");
+    const date = vi.spyOn(Date, "now").mockReturnValue(0);
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.stubEnv("AFTER_DARK_EDITORIAL_DIAGNOSTIC", "1");
+    try {
+      const match = vi.spyOn(client, "matchEditorialFilm").mockImplementationOnce(async () => {
+        date.mockReturnValue(30_000);
+        return { status: "matched", film: verified(1) };
+      });
+      const provider = vi.fn(async () => ({ suggestions: [guess(1), guess(2), guess(3)] }));
+      expect((await run(client, provider)).films).toHaveLength(1);
+      expect(match).toHaveBeenCalledTimes(1);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(info.mock.calls.at(-1)![1])).toMatchObject({
+        received: 3, matched: 1, accepted: 1, failures: { budget: 2 },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      date.mockRestore();
+      info.mockRestore();
+    }
   });
 
   it("borne les vérifications à 25 propositions et la persistance à dix films", async () => {
