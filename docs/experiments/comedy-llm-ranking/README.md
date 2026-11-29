@@ -19,3 +19,7 @@ Cette expérience compare la sélection locale d’After Dark 1.9.0 à un reclas
 - Seule une évaluation personnelle des propositions permet de juger leur intérêt. Une liste partielle ne permet pas de comparer des taux sur dix films.
 
 [Résultats détaillés](comparison.md) · [Résultats structurés](comparison.json)
+
+## Deuxième essai
+
+Le [rapport complet](comparison-complete.md) et ses [données structurées](comparison-complete.json) comparent deux listes de dix films. Le vivier initial et le classement SQLite ont été reproduits avant l’unique nouvel appel. Les résultats du premier essai sont conservés séparément.
