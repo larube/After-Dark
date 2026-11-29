@@ -37,13 +37,13 @@ export async function localTmdb(directory: string) {
 export async function findTonight(
   db: CinemaDatabase, criteria: Criteria, getClient: () => Promise<TmdbClient | undefined>, now = new Date(), allowRecent = false,
   preferences?: TonightPreferences, onDiagnostic?: (report: TonightDiagnostic) => Promise<void>, profileHorror = false,
-  getEditorial?: () => Promise<EditorialProvider>,
+  getEditorial?: () => Promise<EditorialProvider>, cancellation?: AbortSignal,
 ): Promise<Recommendation> {
   const selection = { ...selectionPreferences, ...preferences };
   const date = now.toISOString();
   if (criteria.selectionCategory === "editorial") {
     if (!getEditorial) throw new EditorialError("Découverte éditoriale non configurée.");
-    const { result, movies } = await editorialSelection(db, criteria, now, selection, getEditorial);
+    const { result, movies } = await editorialSelection(db, criteria, now, selection, getEditorial, getClient, cancellation);
     return withFranchises(result, movies);
   }
   const catalogue = await readCatalogue(db);

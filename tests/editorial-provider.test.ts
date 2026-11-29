@@ -29,7 +29,7 @@ describe("fournisseur éditorial", () => {
     expect(url).toBe("https://api.openai.com/v1/chat/completions");
     expect(request).toMatchObject({ redirect: "error", headers: { Authorization: "Bearer cle-de-test" } });
     expect(JSON.parse(String(request.body))).toMatchObject({
-      model: "gpt-4o-mini", store: false, max_completion_tokens: 2200,
+      model: "gpt-4o-mini", store: false, max_completion_tokens: 4500,
       response_format: { type: "json_schema", json_schema: { strict: true, schema: { additionalProperties: false } } },
     });
     controller.abort();

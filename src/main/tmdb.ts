@@ -210,6 +210,36 @@ export class TmdbClient {
     if (match && match.year !== undefined && (match.year === year || match.releaseYears.includes(year))) return match;
   }
 
+  async matchEditorialFilm(originalTitle: string, year: number, director: string | null, shouldPause: () => boolean) {
+    const key = normalizeTitle(originalTitle);
+    if (!key || shouldPause()) return { status: "unmatched" } as const;
+    const response = await this.get("search/movie", {
+      query: originalTitle, primary_release_year: String(year), include_adult: "false",
+    }, results.extend({ total_pages: z.number().int().optional() }));
+    const exact = new Set<number>();
+    const plausible = new Set<number>();
+    for (const row of response?.results ?? []) {
+      const parsed = listing.safeParse(row);
+      if (!parsed.success || parsed.data.adult) continue;
+      const { id, title, original_title, release_date } = parsed.data;
+      const releaseYear = yearOf(release_date);
+      if (releaseYear !== undefined && releaseYear !== year) continue;
+      plausible.add(id);
+      if ([original_title, title].some((name) => name && normalizeTitle(name) === key)) exact.add(id);
+    }
+    const ids = exact.size ? exact : plausible;
+    if ((response?.total_pages ?? 0) > 1 || ids.size > 1) return { status: "ambiguous" } as const;
+    const id = ids.values().next().value;
+    if (id === undefined || shouldPause()) return { status: "unmatched" } as const;
+    const film = await this.film(id);
+    if (!film || film.year !== year ||
+      ![film.originalTitle, film.title, ...film.aliases].some((name) => name && normalizeTitle(name) === key) ||
+      (director !== null && !film.metadata.directors.some((name) => normalizeTitle(name) === normalizeTitle(director)))) {
+      return { status: "unmatched" } as const;
+    }
+    return { status: "matched", film } as const;
+  }
+
   async moviePoster(id: number) {
     const movie = await this.get("movie/" + id, {}, z.object({
       id: idSchema, adult: z.boolean().optional(), poster_path: z.string().nullish(),

@@ -27,7 +27,7 @@ export function CategorySelector({ value, onChange, busy }: {
       <input name="selection-category" type="radio" value="editorial" checked={value === "editorial"}
         onChange={() => onChange("editorial")} aria-labelledby={editorialId} aria-describedby={editorialId + "-detail"} />
       <span><strong id={editorialId}>Découverte éditoriale</strong><small id={editorialId + "-detail"}>
-        Sélection expérimentale assistée par IA. En la lançant, tu envoies à OpenAI des exemples de films appréciés ou décevants, des candidats et tes critères.
+        Sélection expérimentale assistée par IA. En la lançant, tu envoies à OpenAI des exemples de films appréciés ou décevants et tes critères. Les films proposés sont vérifiés avec TMDB.
       </small></span>
     </label>
   </fieldset>;
