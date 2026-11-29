@@ -26,10 +26,17 @@ export const legacyCriteriaSchema = z.strictObject({
 });
 export const criteriaSchema = legacyCriteriaSchema.extend({
   selectionCategory: z.enum(Object.keys(selectionModes) as SelectionMode[]).optional(),
+  comedyEditorial: z.literal(true).optional(),
 }).refine(({ mood, selectionCategory }) => !selectionCategory || mood === "surprise", {
   path: ["mood"], message: "Une catégorie de Sélection utilise le classement personnalisé sans bonus d’ambiance.",
+}).refine(({ selectionCategory, comedyEditorial }) => !comedyEditorial || selectionCategory === "comedy", {
+  path: ["comedyEditorial"], message: "Ce pilote est réservé à la catégorie Comédie.",
 });
 export type Criteria = z.infer<typeof criteriaSchema>;
+
+export function usesEditorialSelection(criteria: Pick<Criteria, "selectionCategory" | "comedyEditorial">) {
+  return criteria.selectionCategory === "editorial" || (criteria.selectionCategory === "comedy" && criteria.comedyEditorial === true);
+}
 
 export const tmdbReputationSchema = z.object({
   source: z.literal("TMDB"), average: z.number().min(0).max(10), count: z.number().int().nonnegative(),

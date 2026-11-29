@@ -643,6 +643,69 @@ describe("Découverte éditoriale ouverte", () => {
   const run = (client: TmdbClient, provider: EditorialProvider) =>
     findTonight(database.db, filters, async () => client, now, true, undefined, undefined, false, async () => provider);
 
+  it("ouvre Comédie à de nouveaux films vérifiés et garde les exclusions avec deux vagues au maximum", async () => {
+    const { db } = database;
+    await importProfile(db, { version: 1, entries: [
+      { movie: { canonicalId: "old-seen", displayTitle: "Titre local", year: 2010 }, status: "seen" },
+      { movie: { canonicalId: "old-refused", displayTitle: "À refuser", year: 2010 } },
+    ] });
+    const original = (await readCatalogue(db)).movies;
+    await saveFeedback(db, { action: "intention", movieId: original[1].id, intention: "not_interested" });
+    await setFranchisePreference(db, null, "godzilla", true);
+    await writeFile(join(folder, "after-dark-editorial-profile-v1.json"), JSON.stringify({
+      schemaVersion: "1.0.0",
+      editorialTheses: [],
+      tasteNuances: [{ statement: "Humour de personnages", evidence: "Deux exemples", status: "provisoire" }],
+      filmPreferences: { favoritesOrStrongLikes: {}, explicitNumericRatings: [], disappointmentsOrWeakReactions: [] },
+      observedRecommendationFeedback: { pr49: { non: ["Chronique vérifiée 5 (2010)"] } },
+    }));
+
+    const comedy = criteriaSchema.parse({ ...filters, selectionCategory: "comedy", comedyEditorial: true });
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title, year) => {
+      const n = Number(title.split(" ")[1]);
+      const film = verified(n, { genres: n === 1 ? ["Thriller"] : ["Comédie", "Crime"], minutes: n === 6 ? 140 : 115 });
+      film.year = year;
+      film.releaseYears = [year];
+      if (n === 2 || n === 3) film.aliases = ["Titre local"];
+      if (n === 4) film.aliases = ["À refuser"];
+      if (n === 7) film.tmdbId = 800003;
+      if (n === 11) film.tmdbId = 940721;
+      return { status: "matched", film };
+    });
+
+    vi.stubEnv("AFTER_DARK_OPENAI_API_KEY", "cle-fictive");
+    const fetcher = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      const { messages, store } = JSON.parse(String(init.body));
+      expect(store).toBe(false);
+      expect(messages[0].content).toContain("l’humour doit être une composante réelle");
+      expect(messages[1].content).not.toContain("Chronique vérifiée 5");
+      expect(JSON.parse(messages[1].content)).toMatchObject({
+        criteria: { selectionCategory: "comedy", comedyEditorial: true },
+        editorialProfile: { tasteNuances: [{ statement: "Humour de personnages" }] },
+        period: { fromYear: 1980, maxExceptions: 2 },
+      });
+      const suggestions = fetcher.mock.calls.length === 1
+        ? [guess(1), guess(2), { ...guess(3), year: 2020 }, guess(4), guess(5), guess(6), guess(7), guess(11)]
+        : [guess(1), ...[8, 9, 10].map((n) => ({ ...guess(n), year: 1960 + n }))];
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ suggestions }) } }] });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const select = () => findTonight(db, comedy, async () => client, now, true,
+      undefined, undefined, false, () => localEditorial(folder));
+    expect((await select()).films.map(({ title }) => title)).toEqual([
+      "Chronique vérifiée 3", "Chronique vérifiée 8", "Chronique vérifiée 9",
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(match).toHaveBeenCalledTimes(11);
+    expect((await readCatalogue(db)).movies.map(({ tmdbId }) => tmdbId)).toEqual([null, null, 800003, 800008, 800009]);
+    expect((await db.select().from(moodSessions))[0].criteria).toMatchObject({ selectionCategory: "comedy", comedyEditorial: true });
+    expect(await db.select().from(recommendationHistory)).toHaveLength(3);
+    fetcher.mockClear();
+    expect((await select()).films.map(({ title }) => title)).toEqual(["Chronique vérifiée 10"]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("découvre par recherche et détails TMDB, et affiche un film absent de SQLite", async () => {
     const { db } = database;
     await importProfile(db, { version: 1, entries: [{
@@ -903,7 +966,7 @@ describe("Découverte éditoriale ouverte", () => {
 
   it("garde les modes historiques indépendants du fournisseur éditorial", async () => {
     const getEditorial = vi.fn();
-    for (const selectionCategory of ["personal", "exploration"] as const) {
+    for (const selectionCategory of ["personal", "exploration", "comedy"] as const) {
       await findTonight(database.db, { ...filters, selectionCategory }, async () => undefined, now,
         false, undefined, undefined, false, getEditorial);
     }

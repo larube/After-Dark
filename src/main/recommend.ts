@@ -8,7 +8,7 @@ import { franchiseExclusions } from "../db/franchises";
 import { selectionPreferences, type TonightPreferences } from "../domain/tonight-preferences";
 import { tonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
-import { recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
+import { recentSelectionLimit, selectionSize, usesEditorialSelection, type Criteria, type Recommendation } from "../shared/recommendation";
 import { movieTitles } from "../db/schema";
 import { editorialCatalogueExclusions, loadEditorialProfile } from "./editorial-profile";
 import { editorialSelection } from "./editorial-selection";
@@ -43,7 +43,7 @@ export async function findTonight(
 ): Promise<Recommendation> {
   const selection = { ...selectionPreferences, ...preferences };
   const date = now.toISOString();
-  if (criteria.selectionCategory === "editorial") {
+  if (usesEditorialSelection(criteria)) {
     if (!getEditorial) throw new EditorialError("Découverte éditoriale non configurée.");
     const { result, movies } = await editorialSelection(db, criteria, now, selection, getEditorial, getClient, cancellation);
     return withFranchises(result, movies);

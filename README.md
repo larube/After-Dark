@@ -124,6 +124,12 @@ Le mode utilise [GPT‑4o mini](https://developers.openai.com/api/docs/models/gp
 
 Pour diagnostiquer temporairement un échec, lancez `AFTER_DARK_EDITORIAL_DIAGNOSTIC=1 npm start` depuis le terminal. Après une sélection, `editorialProfileLoaded: true` confirme le chargement du profil et son inclusion dans le contexte des appels effectués. Le compteur `profile_exclusion`, s’il apparaît, indique combien de candidats vérifiés ont été écartés par les listes locales. Le diagnostic indique aussi les propositions reçues, acceptées et refusées. La clé, le profil et le texte des réponses restent hors de ce journal. Relancez sans cette variable pour désactiver le diagnostic.
 
+#### Pilote Découverte IA pour Comédie
+
+Dans **Sélection → Comédie**, cochez **Découverte IA (expérimental)** avant de lancer la recherche. Décochez l’option pour revenir à Comédie classique. Le choix est désactivé au démarrage et ne s’applique qu’à Comédie. Les mêmes clés OpenAI et TMDB, le même profil JSON facultatif et les mêmes règles de confidentialité et de diagnostic s’appliquent. Le diagnostic du pilote indique `category: "comedy"`.
+
+Les propositions peuvent venir de l’extérieur du catalogue. TMDB doit confirmer l’identité et le genre Comédie. Les hybrides restent admissibles et le modèle est invité à varier les formes d’humour, les pays et les décennies. La sélection accepte au plus deux films antérieurs à 1980. Les films vus, refusés ou récemment proposés restent écartés. Le budget existant autorise un seul complément ou une réparation, soit deux appels OpenAI maximum par séance. La sélection peut contenir moins de dix films après vérification.
+
 ### Enrichissement du profil
 
 Au démarrage et après un import, After Dark enrichit progressivement les films importés en arrière-plan. L’écran indique combien sont enrichis, sans rapprochement certain ou encore en attente. Le résultat de chaque film est enregistré dans SQLite. Après réouverture, l’enrichissement reprend les films en attente. Un import identique ne relance pas les rapprochements incertains. Une correction de titre, d’alias, d’année ou d’identifiant remet le film concerné en attente.
