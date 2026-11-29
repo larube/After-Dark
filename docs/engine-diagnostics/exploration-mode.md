@@ -24,3 +24,11 @@ Test effectué dans Electron sur deux copies du même catalogue local, avec le p
 | Décennies distinctes par séance, moyenne | 6,00 | 6,00 |
 
 La première exploration comptait dix inédits. L’accès au clavier et le rendu à 410 px et 1160 px ont été vérifiés dans Electron. Une base de test couvre le repli annoncé, les listes courtes et les exclusions, y compris lorsqu’une requête demande de revoir des films récents. Ces chiffres mesurent le renouvellement et la variété des données disponibles. L’envie réelle de regarder les films reste à vérifier dans l’application.
+
+## Pertinence personnelle
+
+Depuis la correction PR46, Exploration conserve le seuil général de Sélection et ajoute un plancher d’affinité. Le plancher est le seuil personnel de 1 diminué de la marge de départage existante, convertie de l’unité du score vers celle de l’affinité. La réputation peut rester une information de qualité du catalogue. Elle ne permet plus à elle seule de remplir une place dans Exploration.
+
+À nouveauté et ambiance évitée égales, la sélection privilégie les liens documentés. Un réalisateur doit correspondre à au moins un film fortement apprécié et apporter une contribution nette positive. Un thème ou sous-genre explicite doit correspondre à au moins deux films fortement appréciés et apporter une contribution nette positive. Les raisons du profil citent le réalisateur ou le mot-clé documenté. Les autres cartes annoncent une piste plus libre. À partir de la huitième place, une piste plus libre peut passer devant si son affinité reste dans la marge de la meilleure option. Aucune place n’est réservée si ce groupe est vide. La diversité départage des affinités comparables dans le groupe retenu. Les contraintes obligatoires et la protection de l’historique récent restent appliquées. Une liste courte ou vide explique la limite du vivier.
+
+Le comparatif privé rejoue les deux versions depuis le même instantané et présente les titres, raisons, entrées et sorties. Le resserrement du vivier peut déclencher plus tôt le repli annoncé sur les propositions anciennes. Les correspondances documentées restent des indices. Leur utilité subjective se juge sur les films proposés.

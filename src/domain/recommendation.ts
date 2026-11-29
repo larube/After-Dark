@@ -5,7 +5,7 @@ import { type EditorialExperiment, type EditorialPolicy, productionEditorialPoli
 import { exposurePenalty, renewalMargin, type SelectionExposure } from "./selection-renewal";
 import { compositionWinner } from "./selection-composition";
 import { normalizeTitle } from "./ratings";
-import { explorationPicker, hasExplorationDetails } from "./exploration";
+import { explorationPicker, explorationReferences, explorationSupport, hasExplorationDetails } from "./exploration";
 
 import { affinityDetails, buildAffinity, catalogueFrequency, features, type TonightAffinityModel } from "./affinity";
 export { affinityFor, buildAffinity, qualitativeWeights } from "./affinity";
@@ -20,6 +20,8 @@ export const tonightAffinityModel = "personal" as const;
 export const tonightRanking = "relevance-personal" as const;
 export type RankingPolicy = "legacy" | "relevance-initial" | "relevance" | "relevance-personal";
 const usesTonightPreferences = (ranking: RankingPolicy) => ranking === "relevance" || ranking === "relevance-personal";
+const personalAffinityFloor = 1;
+const affinityWeight = 1.6;
 export type Film = {
   id: number; title: string; year: number | null; metadata: Metadata;
   dismissed?: boolean;
@@ -125,7 +127,7 @@ function scoreFilm(film: Film, criteria: Criteria, traits: ReturnType<typeof bui
     ...(affinity.negative.length ? [`Traits associés aussi à des appréciations négatives : ${affinity.negative.join(", ")}.`] : []),
   ];
   const evidence = {
-    affinity: affinity.score * 1.6, mood: (mood?.weight ?? 0) * 1.4,
+    affinity: affinity.score * affinityWeight, mood: (mood?.weight ?? 0) * 1.4,
     country: Number(preferredCountry) * 1.4, language: Number(preferredLanguage) * 1.2,
     energy, avoided: -(avoided?.weight ?? 0) * 1.5,
     exploration: ranking === "legacy" ? exploration * (criteria.mood === "surprise" ? 1.5 : 0.5) : 0,
@@ -141,8 +143,9 @@ function scoreFilm(film: Film, criteria: Criteria, traits: ReturnType<typeof bui
     animation: animation && preferences.animationPenalty ? -preferences.animationPenalty : 0,
   };
   const score = Object.values(contributions).reduce((total, value) => total + value, 0);
-  const convincing = ranking === "legacy" ||
-    (evidenceScore >= 1.5 && (affinity.score >= 1 || (mood?.weight ?? 0) >= 2 || reputation >= 1.5));
+  const convincing = (ranking === "legacy" ||
+    (evidenceScore >= 1.5 && (affinity.score >= personalAffinityFloor || (mood?.weight ?? 0) >= 2 || reputation >= 1.5))) &&
+    (criteria.selectionCategory !== "exploration" || affinity.score >= personalAffinityFloor - preferences.repeatedDecadePenalty / affinityWeight);
   return {
     convincing, categoryAccepted: category.accepted, older, periodMismatch, decade: decadeOf(film.year),
     film, affinity: affinity.score, exploration, reasons, warnings,
@@ -204,7 +207,10 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
     policy.referenceDate, editorial, frequency, exposureRank?.get(film.id)));
   const selectable = scored.filter(({ convincing, categoryAccepted, periodMismatch }) => convincing && categoryAccepted && !periodMismatch);
   const exploration = criteria.selectionCategory === "exploration"
-    ? explorationPicker(selectable.map(({ film }) => film), exposure) : undefined;
+    ? explorationPicker(selectable.map(({ film }) => film), exposure, preferences.repeatedDecadePenalty / affinityWeight) : undefined;
+  const references = exploration ? explorationReferences(signals) : undefined;
+  const supported = references && new Map(selectable.map(({ film, details }) =>
+    [film.id, explorationSupport(details.affinity, references)]));
   const available = scored.filter(({ film }) => !recent.has(film.id));
   let ranked = selectable.filter(({ film }) => !recent.has(film.id));
   inspectPool?.({ beforeRotation: selectable.length, afterRotation: ranked.length });
@@ -248,6 +254,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
       const id = exploration.choose(ranking.map(({ candidate: { film, details } }) => ({
         id: film.id, preference: details.contributions.country + details.contributions.language + details.contributions.energy,
         avoided: details.avoided?.weight ?? 0,
+        affinity: details.affinity.score, supported: Boolean(supported?.get(film.id)),
       })));
       const winner = prioritized.findIndex(({ candidate }) => candidate.film.id === id);
       if (winner > 0) prioritized.unshift(prioritized.splice(winner, 1)[0]);
@@ -276,13 +283,15 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
     const { status: _status, dismissed: _dismissed, ...film } = candidate.film;
     void _status;
     void _dismissed;
-    const reasons = [...candidate.reasons];
+    const reasons = exploration ? candidate.reasons.filter((reason) =>
+      !reason.startsWith("Traits associés à vos appréciations positives :") && !reason.startsWith("Avis TMDB favorables")) :
+      [...candidate.reasons];
     if (exploration) {
       const prior = exploration.exposures(film.id);
       previouslyOffered += Number(prior > 0);
-      reasons.unshift(prior > 0
-        ? "Déjà proposé par le passé, hors de l’historique récent."
-        : "Jamais proposé dans tes sélections. Il respecte tes critères obligatoires.");
+      const novelty = prior > 0 ? "Déjà proposé, hors de l’historique récent." : "Jamais proposé dans tes sélections.";
+      const why = supported?.get(film.id) ?? `Piste plus libre · ${film.metadata.genres.slice(0, 2).join(" · ")}.`;
+      reasons.unshift(`${why} ${novelty}`);
     }
     if (rankingPolicy === "legacy" && category === "gem" && candidate.exploration >= 0.5) reasons.push("Popularité TMDB modérée, favorisée pour la découverte.");
     if (rankingPolicy === "legacy" && category === "wildcard" && selected.length > 1) reasons.push("Proposition choisie aussi pour varier la sélection.");

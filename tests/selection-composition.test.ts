@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compositionWinner as pick } from "../src/domain/selection-composition";
-import { explorationPicker } from "../src/domain/exploration";
+import { affinityDetails, buildAffinity } from "../src/domain/affinity";
+import { explorationPicker, explorationReferences, explorationSupport } from "../src/domain/exploration";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking, type Film } from "../src/domain/recommendation";
 import { selectionPreferences, tonightDefaults } from "../src/domain/tonight-preferences";
 import { criteriaSchema, metadataSchema, recentSelectionLimit } from "../src/shared/recommendation";
@@ -26,14 +27,48 @@ it("diversifie Exploration entre inédits et reproduit le choix à graine égale
   const old = { ...different, id: 4, year: 2010 };
   const history = { counts: new Map([[4, 1]]), saved: new Set<number>(), sessionSeed: "exploration-a" };
   const pool = [similar, different, old];
-  const input = pool.map(({ id }) => ({ id, preference: 0, avoided: 0 }));
+  const input = pool.map(({ id }) => ({ id, preference: 0, avoided: 0, affinity: 1, supported: true }));
   const run = () => {
-    const picker = explorationPicker([a, ...pool], history);
-    expect(picker.choose([{ id: a.id, preference: 0, avoided: 0 }])).toBe(a.id);
+    const picker = explorationPicker([a, ...pool], history, 0.2);
+    expect(picker.choose([{ ...input[0], id: a.id }])).toBe(a.id);
     return [picker.choose(input), picker.choose(input.filter(({ id }) => id !== 3))];
   };
   expect(run()).toEqual([3, 2]);
   expect(run()).toEqual([3, 2]);
+});
+
+it("privilégie l’appui personnel en Exploration et réserve les audaces à une affinité comparable", () => {
+  const films = Array.from({ length: 11 }, (_, id) => film(id, 2000 + id, id < 7 ? ["FR"] : ["JP"]));
+  const candidates = films.map(({ id }) => ({
+    id, preference: 0, avoided: 0, affinity: id === 10 ? 0.8 : 1.2, supported: id < 8,
+  }));
+  const picker = explorationPicker(films, undefined, 0.2);
+  const picked = new Set<number>();
+  for (let i = 0; i < 10; i++) {
+    const id = picker.choose(candidates.filter((candidate) => !picked.has(candidate.id)))!;
+    if (i < 7) expect(id).toBeLessThan(8);
+    else if (i < 9) expect([8, 9]).toContain(id);
+    else expect(id).toBeLessThan(8);
+    picked.add(id);
+  }
+});
+
+it("exige des appréciations réelles pour citer un thème et refuse de remplir avec la seule réputation", () => {
+  const target = film(1, 2000, ["FR"]);
+  target.metadata = { ...target.metadata, genres: ["Thriller"], synopsis: "Une enquête prend un détour imprévu.",
+    keywords: ["future", "time travel"] };
+  const sources = ["future", "time travel", "time travel"].map((keyword, index) => ({
+    film: { ...film(index + 2, 2000), metadata: metadataSchema.parse({ keywords: [keyword] }) },
+    ratings: [{ numeric: 9 }], spontaneous: false, memorable: false, rewatch: false,
+  }));
+  const affinity = affinityDetails(target, buildAffinity(sources));
+  expect(explorationSupport(affinity, explorationReferences(sources.slice(0, 2)))).toBeUndefined();
+  expect(explorationSupport(affinity, explorationReferences(sources))).toBe("Mot-clé « voyage dans le temps » partagé avec 2 films que tu as appréciés.");
+  const request = { ...criteria, selectionCategory: "exploration" as const };
+  const policy = { referenceDate: "2026-11-29" };
+  expect(recommend([target], [], request, new Set(), policy, tonightAffinityModel, tonightRanking, selectionPreferences))
+    .toMatchObject({ films: [], status: "no-match" });
+  expect(recommend([target], [], criteria, new Set(), policy, tonightAffinityModel, tonightRanking, selectionPreferences).films).toHaveLength(1);
 });
 
 describe("composition de Sélection", () => {
