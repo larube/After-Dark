@@ -36,6 +36,18 @@ describe("fournisseur éditorial", () => {
     expect(request.signal?.aborted).toBe(true);
   });
 
+  it.each([
+    [{ finish_reason: "length", message: { content: '{"suggestions":[' } }, "truncated"],
+    [{ finish_reason: "stop", message: { content: null } }, "missing_json"],
+    [{ finish_reason: "stop", message: { content: "{invalide" } }, "invalid_json"],
+    [{ finish_reason: "stop", message: { refusal: "Refus distant" } }, "provider_refusal"],
+  ])("distingue une réponse inexploitable sans reprendre le contenu distant", async (choice, category) => {
+    vi.stubEnv("AFTER_DARK_OPENAI_API_KEY", "cle-de-test");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices: [choice] })));
+    const provider = await localEditorial(".");
+    await expect(provider("{}", false)).rejects.toMatchObject({ category, message: category });
+  });
+
   it("renvoie une erreur de quota sans propager le contenu distant", async () => {
     vi.stubEnv("AFTER_DARK_OPENAI_API_KEY", "cle-de-test");
     const fetch = vi.fn(async () => new Response("données privées", { status: 429 }));
