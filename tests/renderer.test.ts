@@ -12,12 +12,28 @@ import { Tonight } from "../src/renderer/tonight";
 import { AppShell } from "../src/renderer/shell";
 
 describe("Interface Neon Underground", () => {
-  it("préserve les huit catégories et ajoute Exploration dans le même groupe clavier", () => {
+  it("préserve les huit catégories et ajoute Exploration et Découverte éditoriale dans le même groupe clavier", () => {
     const html = renderToStaticMarkup(createElement(CategorySelector, { value: "horror", onChange() {}, busy: false }));
     for (const category of selectionCategoryOrder) expect(html).toContain(`value="${category}"`);
-    expect(html.match(/type="radio"/g)).toHaveLength(9);
+    expect(html.match(/type="radio"/g)).toHaveLength(10);
+    expect(html).toMatch(/type="radio"[^>]+name="selection-category"[^>]+value="editorial"/);
+    expect(html).toContain("tu envoies à OpenAI");
     expect(html).toMatch(/type="radio"[^>]+name="selection-category"[^>]+value="exploration"/);
     expect(html).toMatch(/checked="" value="horror"/);
+  });
+
+  it("présente les résultats éditoriaux avec leurs raisons, leurs actions et la limite du vivier", () => {
+    const reason = "Point de départ · « Une enquêtrice retrouve un dossier oublié »";
+    const result = recommendationSchema.parse({
+      connection: "online", personalized: true, status: "ready",
+      films: [{ id: 1, title: "Un film", year: 2000, category: "safe", metadata: {}, reasons: [reason], warnings: [] }],
+    });
+    const html = renderToStaticMarkup(createElement(Results, {
+      category: "editorial", result, ready: true, loading: false, error: "", repeat() {}, filmActions: () => "Actions film",
+    }));
+    for (const label of [reason, "assistée par IA", "1 sur 10", "Actions film"]) expect(html).toContain(label);
+    expect(html).not.toContain("Catalogue actualisé avec TMDB");
+    expect(html).not.toContain("Revoir des propositions récentes");
   });
 
   it("annonce le repli d’Exploration, conserve les actions et protège l’historique récent", () => {

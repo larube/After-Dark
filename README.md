@@ -100,6 +100,22 @@ Pour vérifier l’ergonomie, réduisez la fenêtre à sa largeur minimale puis 
 
 Gardez ce fichier hors du dépôt et limitez son accès avec `chmod 600`. La variable d’environnement `AFTER_DARK_TMDB_READ_TOKEN` est également lue par le Main et prend la priorité. Le fichier fonctionne aussi quand on lance le paquet depuis Finder. Le Main relit le jeton lorsque la découverte ou l’enrichissement en a besoin. Les évaluations, favoris et explications restent dans la base locale. Le Main envoie les filtres de découverte et peut rechercher les films importés par identifiant, titre ou variante. Pour rester entièrement local, utilisez l’application sans jeton.
 
+### Découverte éditoriale (expérimental)
+
+Créez `editorial.json` dans le dossier de données d’After Dark (normalement `~/Library/Application Support/After Dark/`, ou le chemin défini par `AFTER_DARK_USER_DATA`). Utilisez une [clé API OpenAI](https://platform.openai.com/api-keys) avec facturation API activée.
+
+```json
+{"apiKey":"REMPLACEZ_PAR_VOTRE_CLE_OPENAI"}
+```
+
+Gardez le fichier hors Git et limitez son accès avec `chmod 600`. La variable `AFTER_DARK_OPENAI_API_KEY` prend la priorité et permet un lancement depuis le terminal. La clé reste dans le processus principal Electron.
+
+Dans **Sélection**, choisissez **Découverte éditoriale**, affinez les filtres si nécessaire, puis cliquez sur **Découvrir 10 films**. Ce lancement opt-in transmet à OpenAI les critères, jusqu’à huit exemples de films appréciés, quatre déceptions et 48 candidats documentés du catalogue local. Les notes chiffrées, commentaires, identifiants du profil et historique détaillé restent locaux. Le mode demande `store: false` à l’API. Les règles de traitement et de rétention du fournisseur restent applicables.
+
+Le modèle ordonne les films et propose un angle éditorial appuyé sur de courts extraits. After Dark vérifie les extraits, les identités TMDB déjà établies et les exclusions avant d’ajouter les propositions au même historique que les autres modes. Les rapprochements sont des pistes de lecture. Une liste peut être partielle si le vivier ou les propositions vérifiables sont insuffisants.
+
+Le prototype utilise [GPT‑4o mini](https://developers.openai.com/api/docs/models/gpt-4o-mini), jusqu’à 2 200 jetons de sortie par appel, avec 45 secondes au total et au plus un nouvel appel pour réparer une réponse invalide. À 10 000 jetons en entrée et 1 500 en sortie, comptez environ **0,0024 USD** par appel au tarif standard de 0,15/0,60 USD par million de jetons. Le coût réel dépend du contexte, du tarif en vigueur et d’un éventuel second appel. [Tarifs API OpenAI](https://developers.openai.com/api/docs/pricing)
+
 ### Enrichissement du profil
 
 Au démarrage et après un import, After Dark enrichit progressivement les films importés en arrière-plan. L’écran indique combien sont enrichis, sans rapprochement certain ou encore en attente. Le résultat de chaque film est enregistré dans SQLite. Après réouverture, l’enrichissement reprend les films en attente. Un import identique ne relance pas les rapprochements incertains. Une correction de titre, d’alias, d’année ou d’identifiant remet le film concerné en attente.

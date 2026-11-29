@@ -21,6 +21,7 @@ import { readHorrorAcquisition, saveHorrorAcquisition } from "./horror-acquisiti
 import { readFilmFranchises } from "./franchises";
 import { startEnrichment } from "./enrichment";
 import { writeTonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
+import { EditorialError, localEditorial } from "./editorial-provider";
 import { findTonight, localTmdb } from "./recommend";
 import { posterCacheState, posterData, recommendationPoster } from "./posters";
 
@@ -194,22 +195,31 @@ void app.whenReady().then(async () => {
     : undefined;
   if (diagnosticDirectory && !captureTonight) console.error("Le diagnostic Ce soir exige un chemin absolu.");
   let latestSelection: Awaited<ReturnType<typeof findTonight>> | undefined;
-  register(ipc.recommend, async (db, _owner, [criteria, allowRecent]): ReturnType<DesktopApi["recommend"]> => {
+  register(ipc.recommend, async (db, owner, [criteria, allowRecent]): ReturnType<DesktopApi["recommend"]> => {
     if (importing || recommending || savingFeedback) return { ok: false, error: "Une opération est déjà en cours." };
     recommending = true;
+    const editorial = criteria.selectionCategory === "editorial";
+    const cancellation = new AbortController();
+    const abort = () => cancellation.abort();
+    if (editorial) owner.once("closed", abort);
     try {
       await enrichment?.settleWrite();
       const directory = app.getPath("userData");
-      const capture = criteria.selectionCategory === "exploration" ? undefined : captureTonight;
+      const capture = criteria.selectionCategory === "exploration" || editorial ? undefined : captureTonight;
       if (capture) captureTonight = undefined;
       const profileHorror = criteria.selectionCategory === "horror" && await readHorrorAcquisition(directory).catch(() => {
         console.error("Impossible de lire le réglage expérimental Horreur.");
         return false;
       });
-      const result = await findTonight(db, criteria, () => localTmdb(directory), new Date(), allowRecent, undefined, capture, profileHorror);
+      const result = await findTonight(db, criteria, () => localTmdb(directory), new Date(), allowRecent, undefined, capture, profileHorror,
+        editorial ? () => localEditorial(directory, cancellation.signal) : undefined);
       latestSelection = result;
       return { ok: true, data: result };
+    } catch (error) {
+      if (error instanceof EditorialError) return { ok: false, error: error.message };
+      throw error;
     } finally {
+      if (editorial) owner.removeListener("closed", abort);
       recommending = false;
     }
   });

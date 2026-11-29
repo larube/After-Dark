@@ -9,6 +9,8 @@ import { selectionPreferences, type TonightPreferences } from "../domain/tonight
 import { tonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
 import { recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
+import { editorialSelection } from "./editorial-selection";
+import { EditorialError, type EditorialProvider } from "./editorial-provider";
 import { acquireTonight } from "./acquire";
 import { TmdbClient, TmdbError } from "./tmdb";
 
@@ -35,11 +37,17 @@ export async function localTmdb(directory: string) {
 export async function findTonight(
   db: CinemaDatabase, criteria: Criteria, getClient: () => Promise<TmdbClient | undefined>, now = new Date(), allowRecent = false,
   preferences?: TonightPreferences, onDiagnostic?: (report: TonightDiagnostic) => Promise<void>, profileHorror = false,
+  getEditorial?: () => Promise<EditorialProvider>,
 ): Promise<Recommendation> {
+  const selection = { ...selectionPreferences, ...preferences };
+  const date = now.toISOString();
+  if (criteria.selectionCategory === "editorial") {
+    if (!getEditorial) throw new EditorialError("Découverte éditoriale non configurée.");
+    const { result, movies } = await editorialSelection(db, criteria, now, selection, getEditorial);
+    return withFranchises(result, movies);
+  }
   const catalogue = await readCatalogue(db);
   const history = await readHistory(db, recentSelectionLimit);
-  const date = now.toISOString();
-  const selection = { ...selectionPreferences, ...preferences };
   if (criteria.selectionCategory === "exploration") {
     const excludedIds = await franchiseExclusions(db, catalogue.movies);
     const exposure = await readSelectionExposure(db);

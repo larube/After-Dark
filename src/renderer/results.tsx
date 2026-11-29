@@ -20,11 +20,11 @@ const empty = {
   exhausted: ["Propositions récentes épuisées", "Les films compatibles ont déjà été proposés récemment."],
 } as const;
 
-function RecommendationCard({ film, actions, image, exploration }: {
-  film: Recommendation["films"][number]; actions: ReactNode; image?: string; exploration?: boolean;
+function RecommendationCard({ film, actions, image, editorialReason }: {
+  film: Recommendation["films"][number]; actions: ReactNode; image?: string; editorialReason?: boolean;
 }) {
   const { title, year, metadata, posterData = image, reasons, warnings } = film;
-  const explanation = exploration ? reasons[0] : selectionExplanation(film);
+  const explanation = editorialReason ? reasons[0] : selectionExplanation(film);
   const cautions = selectionWarnings(warnings);
   const [skipped, setSkipped] = useState(false);
   const [franchise, setFranchise] = useState(film.franchise);
@@ -103,44 +103,47 @@ export function Results({ category, headingRef, result, posters, selectionNumber
   filmActions: (film: Recommendation["films"][number], loading: boolean) => ReactNode;
 }) {
   const exploration = category === "exploration";
+  const editorial = category === "editorial";
   return <section className="results" aria-labelledby="results-heading">
     <header className="results-header">
-      <h2 id="results-heading" ref={headingRef} tabIndex={-1}>{exploration ? "Votre exploration à l’affiche" : "Votre sélection à l’affiche"}</h2>
+      <h2 id="results-heading" ref={headingRef} tabIndex={-1}>{editorial ? "Découverte éditoriale assistée par IA" : exploration ? "Votre exploration à l’affiche" : "Votre sélection à l’affiche"}</h2>
       {!!result?.films.length && <p className="results-count">{result.films.length} film{result.films.length > 1 ? "s" : ""}</p>}
       <p role="status" className="live-status">
-        {loading ? "Recherche en cours…" : result ? connections[result.connection] : ""}
+        {loading ? "Recherche en cours…" : result && !editorial ? connections[result.connection] : ""}
       </p>
     </header>
     {error && <p className="notice error" role="alert">{error}</p>}
     {loading && <div className="loading-bar" aria-hidden="true" />}
     {result && <div aria-busy={loading}>
-      {!result.personalized && !exploration && <p className="profile-note">Votre profil a encore peu de signaux exploitables. La sélection s’appuie sur le catalogue et vos critères.</p>}
+      {!result.personalized && !exploration && !editorial && <p className="profile-note">Votre profil a encore peu de signaux exploitables. La sélection s’appuie sur le catalogue et vos critères.</p>}
       {exploration && !!result.exploration?.previouslyOffered && <p className="profile-note" role="status">
         Le vivier inédit ne suffit pas à compléter cette exploration. Films déjà proposés, hors historique récent · {result.exploration.previouslyOffered}.
       </p>}
       {result.status !== "ready" && <div className="empty"><h3>{empty[result.status][0]}</h3>
-        <p>{exploration && result.status === "exhausted" ? "Tous les films admissibles figurent dans l’historique récent. Modifie les filtres ou reviens après d’autres sélections."
+        <p>{editorial ? "Aucune proposition éditoriale vérifiable avec le catalogue, les critères et l’historique actuels."
+          : exploration && result.status === "exhausted" ? "Tous les films admissibles figurent dans l’historique récent. Modifie les filtres ou reviens après d’autres sélections."
           : exploration && result.status === "no-match" ? "Aucun film assez proche de tes goûts avec les données et les filtres actuels."
           : result.status === "no-match" && category && category !== "personal"
           ? `Aucun film admissible pour « ${selectionModes[category]} » avec les données et les filtres actuels.` : empty[result.status][1]}</p>
       </div>}
       {category && category !== "personal" && result.films.length > 0 && result.films.length < selectionSize &&
         <p className="profile-note">{result.films.length} sur {selectionSize} proposés pour « {selectionModes[category]} »
-          {exploration ? ". Les autres films ne passent pas le seuil de pertinence ou sont écartés par les critères et l’historique récent."
+          {editorial ? ". Seules les propositions vérifiées du vivier autorisé sont affichées."
+            : exploration ? ". Les autres films ne passent pas le seuil de pertinence ou sont écartés par les critères et l’historique récent."
             : " avec les critères actuels et l’historique récent."}</p>}
       {result.films.length > 0 && <div className="film-list" key={selectionNumber}>
         <div className="featured">
-          <RecommendationCard key={result.films[0].id} film={result.films[0]} image={posters?.[result.films[0].id]} actions={filmActions(result.films[0], loading)} exploration={exploration} />
+          <RecommendationCard key={result.films[0].id} film={result.films[0]} image={posters?.[result.films[0].id]} actions={filmActions(result.films[0], loading)} editorialReason={exploration || editorial} />
         </div>
         {result.films.length > 1 && <ol className="alternatives" start={2} role="list" aria-label="Propositions suivantes">
           {result.films.slice(1).map((film) => <li key={film.id}>
-            <RecommendationCard film={film} image={posters?.[film.id]} actions={filmActions(film, loading)} exploration={exploration} />
+            <RecommendationCard film={film} image={posters?.[film.id]} actions={filmActions(film, loading)} editorialReason={exploration || editorial} />
           </li>)}
         </ol>}
       </div>}
       {result.status !== "empty" && <div className="actions">
         <button className="button" type="button" disabled={loading || !ready || (exploration && result.status !== "ready")} onClick={() => repeat(false)}>{exploration ? "Explorer encore" : "Autres propositions"}</button>
-        {!exploration && result.status === "exhausted" && <button className="button button-quiet" type="button" disabled={loading || !ready}
+        {!exploration && !editorial && result.status === "exhausted" && <button className="button button-quiet" type="button" disabled={loading || !ready}
           onClick={() => repeat(true)}>Revoir des propositions récentes</button>}
       </div>}
     </div>}

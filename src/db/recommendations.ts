@@ -124,7 +124,7 @@ export async function readSelectionExposure(db: CinemaDatabase | CinemaTransacti
   return { counts: new Map(rows.map(({ id, count }) => [id, count])), saved: new Set([...saved, ...planned].map(({ id }) => id)) };
 }
 
-export async function saveRecommendation(db: CinemaDatabase, criteria: Criteria, result: Recommendation, date: string) {
+export async function saveRecommendation(db: CinemaDatabase | CinemaTransaction, criteria: Criteria, result: Recommendation, date: string) {
   return db.transaction(async (tx) => {
     const { mood, avoid, energy, ...constraints } = criteria;
     const session = await tx.insert(moodSessions).values({
