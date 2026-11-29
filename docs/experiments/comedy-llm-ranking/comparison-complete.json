@@ -1,0 +1,401 @@
+{
+  "schemaVersion": 1,
+  "trial": 2,
+  "status": "complete",
+  "category": "comedy",
+  "referenceDate": "2026-11-29",
+  "engineVersion": "1.9.0",
+  "pool": {
+    "count": 30,
+    "tmdbIdsInSourceOrder": [
+      10843,
+      554972,
+      38251,
+      919573,
+      9277,
+      20453,
+      1601797,
+      69335,
+      11010,
+      579245,
+      18438,
+      18486,
+      440161,
+      644479,
+      402897,
+      891621,
+      31512,
+      13651,
+      22140,
+      1075,
+      400928,
+      609242,
+      15014,
+      4995,
+      28422,
+      31132,
+      429210,
+      158,
+      11104,
+      360814
+    ],
+    "identicalToInitial": true
+  },
+  "requested": 10,
+  "received": 10,
+  "rejected": [],
+  "openAI": {
+    "calls": 1,
+    "model": "gpt-4o-mini-2024-07-18",
+    "inputTokens": 8096,
+    "outputTokens": 71,
+    "costUsd": 0.001257
+  },
+  "tmdbCalls": 0,
+  "sqliteWrites": 0,
+  "baseline": [
+    {
+      "rank": 1,
+      "tmdbId": 10843,
+      "title": "After Hours",
+      "year": 1985,
+      "sourceRank": 1,
+      "directors": [
+        "Martin Scorsese"
+      ],
+      "genres": [
+        "Comédie",
+        "Thriller",
+        "Drame"
+      ],
+      "context": "Nuit new-yorkaise et rencontres imprévues. La fiche mentionne le surréalisme et les coïncidences."
+    },
+    {
+      "rank": 2,
+      "tmdbId": 554972,
+      "title": "Unstoppable",
+      "year": 2018,
+      "sourceRank": 2,
+      "directors": [
+        "Kim Min-ho"
+      ],
+      "genres": [
+        "Crime",
+        "Action",
+        "Thriller",
+        "Comédie"
+      ],
+      "context": "Film d’action criminel autour d’un ancien voyou qui tente de retrouver son épouse kidnappée."
+    },
+    {
+      "rank": 3,
+      "tmdbId": 38251,
+      "title": "Mediterraneo",
+      "year": 1991,
+      "sourceRank": 3,
+      "directors": [
+        "Gabriele Salvatores"
+      ],
+      "genres": [
+        "Comédie",
+        "Romance",
+        "Guerre"
+      ],
+      "context": "Des soldats italiens se retrouvent coupés de la guerre sur une île de la mer Égée à la suite de quiproquos."
+    },
+    {
+      "rank": 4,
+      "tmdbId": 919573,
+      "title": "L'Innocent",
+      "year": 2022,
+      "sourceRank": 4,
+      "directors": [
+        "Louis Garrel"
+      ],
+      "genres": [
+        "Comédie",
+        "Crime",
+        "Romance"
+      ],
+      "context": "Une mère annonce son mariage avec un homme incarcéré. La fiche associe famille, romance et braquage."
+    },
+    {
+      "rank": 5,
+      "tmdbId": 9277,
+      "title": "L'Arnaque",
+      "year": 1973,
+      "sourceRank": 5,
+      "directors": [
+        "George Roy Hill"
+      ],
+      "genres": [
+        "Comédie",
+        "Crime",
+        "Drame"
+      ],
+      "context": "Deux escrocs montent une arnaque liée aux courses hippiques pour se venger d’un gangster."
+    },
+    {
+      "rank": 6,
+      "tmdbId": 20453,
+      "title": "3 Idiots",
+      "year": 2009,
+      "sourceRank": 6,
+      "directors": [
+        "Rajkumar Hirani"
+      ],
+      "genres": [
+        "Drame",
+        "Comédie"
+      ],
+      "context": "Deux amis recherchent un ancien camarade. La fiche associe souvenirs universitaires et comique burlesque."
+    },
+    {
+      "rank": 7,
+      "tmdbId": 1601797,
+      "title": "¿Quieres ser mi novia?",
+      "year": 2026,
+      "sourceRank": 7,
+      "directors": [
+        "Ihtzi Hurtado"
+      ],
+      "genres": [
+        "Comédie",
+        "Romance"
+      ],
+      "context": "Comédie romantique. Aucun synopsis dans le catalogue utilisé."
+    },
+    {
+      "rank": 8,
+      "tmdbId": 69335,
+      "title": "Estômago",
+      "year": 2008,
+      "sourceRank": 8,
+      "directors": [
+        "Marcos Jorge"
+      ],
+      "genres": [
+        "Drame",
+        "Comédie",
+        "Mystère",
+        "Crime"
+      ],
+      "context": "Un cuisinier trouve sa place dans un restaurant. La fiche associe gastronomie, prison et crime."
+    },
+    {
+      "rank": 9,
+      "tmdbId": 11010,
+      "title": "Le Facteur",
+      "year": 1994,
+      "sourceRank": 9,
+      "directors": [
+        "Michael Radford"
+      ],
+      "genres": [
+        "Comédie",
+        "Drame",
+        "Romance"
+      ],
+      "context": "Un facteur rencontre Pablo Neruda en exil. Leur amitié se noue autour de la poésie."
+    },
+    {
+      "rank": 10,
+      "tmdbId": 579245,
+      "title": "Hors normes",
+      "year": 2019,
+      "sourceRank": 10,
+      "directors": [
+        "Olivier Nakache",
+        "Éric Toledano"
+      ],
+      "genres": [
+        "Comédie",
+        "Drame"
+      ],
+      "context": "Deux responsables associatifs encadrent des jeunes qui accompagnent des enfants et adolescents autistes."
+    }
+  ],
+  "reranked": [
+    {
+      "rank": 1,
+      "tmdbId": 919573,
+      "title": "L'Innocent",
+      "year": 2022,
+      "sourceRank": 4,
+      "directors": [
+        "Louis Garrel"
+      ],
+      "genres": [
+        "Comédie",
+        "Crime",
+        "Romance"
+      ],
+      "context": "Une mère annonce son mariage avec un homme incarcéré. La fiche associe famille, romance et braquage."
+    },
+    {
+      "rank": 2,
+      "tmdbId": 402897,
+      "title": "La Mort de Staline",
+      "year": 2017,
+      "sourceRank": 15,
+      "directors": [
+        "Armando Iannucci"
+      ],
+      "genres": [
+        "Comédie",
+        "Drame",
+        "Histoire"
+      ],
+      "context": "La lutte pour la succession de Staline. La fiche indique explicitement humour noir et satire politique."
+    },
+    {
+      "rank": 3,
+      "tmdbId": 891621,
+      "title": "Wild Horse Nine",
+      "year": 2026,
+      "sourceRank": 16,
+      "directors": [
+        "Martin McDonagh"
+      ],
+      "genres": [
+        "Comédie",
+        "Crime",
+        "Thriller"
+      ],
+      "context": "Deux agents de la CIA sur l’île de Pâques à la veille du coup d’État chilien de 1973. La fiche associe comédie, crime et satire. Disponibilité non vérifiée."
+    },
+    {
+      "rank": 4,
+      "tmdbId": 1601797,
+      "title": "¿Quieres ser mi novia?",
+      "year": 2026,
+      "sourceRank": 7,
+      "directors": [
+        "Ihtzi Hurtado"
+      ],
+      "genres": [
+        "Comédie",
+        "Romance"
+      ],
+      "context": "Comédie romantique. Aucun synopsis dans le catalogue utilisé."
+    },
+    {
+      "rank": 5,
+      "tmdbId": 360814,
+      "title": "Dangal",
+      "year": 2016,
+      "sourceRank": 30,
+      "directors": [
+        "Nitesh Tiwari"
+      ],
+      "genres": [
+        "Drame",
+        "Familial",
+        "Comédie"
+      ],
+      "context": "Un ancien lutteur entraîne ses filles pour les Jeux du Commonwealth. La fiche le rattache au drame familial et au sport."
+    },
+    {
+      "rank": 6,
+      "tmdbId": 644479,
+      "title": "Dedicada A Mi Ex",
+      "year": 2019,
+      "sourceRank": 14,
+      "directors": [
+        "Jorge Ulloa"
+      ],
+      "genres": [
+        "Drame",
+        "Comédie"
+      ],
+      "context": "La fiche mentionne une rupture, un groupe de rock, un concours musical et de la comédie à sketches. Aucun synopsis disponible."
+    },
+    {
+      "rank": 7,
+      "tmdbId": 13651,
+      "title": "Esperando la carroza",
+      "year": 1985,
+      "sourceRank": 18,
+      "directors": [
+        "Alejandro Doria"
+      ],
+      "genres": [
+        "Comédie"
+      ],
+      "context": "Une famille se dispute la prise en charge de la grand-mère. Le synopsis décrit une escalade de rancœurs et de jalousies."
+    },
+    {
+      "rank": 8,
+      "tmdbId": 1075,
+      "title": "Chat noir, chat blanc",
+      "year": 1998,
+      "sourceRank": 20,
+      "directors": [
+        "Emir Kusturica"
+      ],
+      "genres": [
+        "Comédie",
+        "Romance",
+        "Crime"
+      ],
+      "context": "Un trafic raté débouche sur un mariage arrangé. La fiche associe dette, crime, romance et comédie anarchique."
+    },
+    {
+      "rank": 9,
+      "tmdbId": 554972,
+      "title": "Unstoppable",
+      "year": 2018,
+      "sourceRank": 2,
+      "directors": [
+        "Kim Min-ho"
+      ],
+      "genres": [
+        "Crime",
+        "Action",
+        "Thriller",
+        "Comédie"
+      ],
+      "context": "Film d’action criminel autour d’un ancien voyou qui tente de retrouver son épouse kidnappée."
+    },
+    {
+      "rank": 10,
+      "tmdbId": 158,
+      "title": "Paradis Express",
+      "year": 1997,
+      "sourceRank": 28,
+      "directors": [
+        "Thomas Jahn"
+      ],
+      "genres": [
+        "Comédie",
+        "Crime",
+        "Action",
+        "Drame"
+      ],
+      "context": "Deux malades partent voir la mer et volent sans le savoir une voiture de la mafia. La fiche associe road movie et comédie de gangsters."
+    }
+  ],
+  "common": [
+    919573,
+    1601797,
+    554972
+  ],
+  "added": [
+    402897,
+    891621,
+    360814,
+    644479,
+    13651,
+    1075,
+    158
+  ],
+  "removed": [
+    10843,
+    38251,
+    9277,
+    20453,
+    69335,
+    11010,
+    579245
+  ]
+}

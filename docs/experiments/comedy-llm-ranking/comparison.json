@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "category": "comedy",
+  "referenceDate": "2026-11-29",
+  "engineVersion": "1.9.0",
+  "status": "partial",
+  "poolSize": 30,
+  "requested": 10,
+  "received": 4,
+  "coverage": {
+    "genres": 30,
+    "directors": 30,
+    "keywords": 30,
+    "synopsis": 25
+  },
+  "openAI": {
+    "calls": 1,
+    "model": "gpt-4o-mini-2024-07-18",
+    "inputTokens": 7203,
+    "outputTokens": 207,
+    "costUsd": 0.00120465,
+    "elapsedMs": 3923
+  },
+  "tmdbCalls": 0,
+  "sqliteWrites": 0,
+  "baseline": [
+    {
+      "rank": 1,
+      "title": "After Hours",
+      "year": 1985,
+      "tmdbId": 10843
+    },
+    {
+      "rank": 2,
+      "title": "Unstoppable",
+      "year": 2018,
+      "tmdbId": 554972
+    },
+    {
+      "rank": 3,
+      "title": "Mediterraneo",
+      "year": 1991,
+      "tmdbId": 38251
+    },
+    {
+      "rank": 4,
+      "title": "L'Innocent",
+      "year": 2022,
+      "tmdbId": 919573
+    },
+    {
+      "rank": 5,
+      "title": "L'Arnaque",
+      "year": 1973,
+      "tmdbId": 9277
+    },
+    {
+      "rank": 6,
+      "title": "3 Idiots",
+      "year": 2009,
+      "tmdbId": 20453
+    },
+    {
+      "rank": 7,
+      "title": "¿Quieres ser mi novia?",
+      "year": 2026,
+      "tmdbId": 1601797
+    },
+    {
+      "rank": 8,
+      "title": "Estômago",
+      "year": 2008,
+      "tmdbId": 69335
+    },
+    {
+      "rank": 9,
+      "title": "Le Facteur",
+      "year": 1994,
+      "tmdbId": 11010
+    },
+    {
+      "rank": 10,
+      "title": "Hors normes",
+      "year": 2019,
+      "tmdbId": 579245
+    }
+  ],
+  "reranked": [
+    {
+      "rank": 1,
+      "title": "La Mort de Staline",
+      "year": 2017,
+      "tmdbId": 402897,
+      "sourceRank": 15,
+      "reason": "Une piste pour l’humour noir et la satire politique. La succession de Staline transforme les luttes de pouvoir entre ministres en matière comique."
+    },
+    {
+      "rank": 2,
+      "title": "L'Innocent",
+      "year": 2022,
+      "tmdbId": 919573,
+      "sourceRank": 4
+    },
+    {
+      "rank": 3,
+      "title": "Wild Horse Nine",
+      "year": 2026,
+      "tmdbId": 891621,
+      "sourceRank": 16,
+      "reason": "Une piste pour la satire mêlée au polar. Deux agents de la CIA sont envoyés sur l’île de Pâques à la veille du coup d’État chilien de 1973."
+    }
+  ],
+  "common": [
+    {
+      "rank": 2,
+      "title": "L'Innocent",
+      "year": 2022,
+      "tmdbId": 919573,
+      "sourceRank": 4
+    }
+  ],
+  "added": [
+    {
+      "rank": 1,
+      "title": "La Mort de Staline",
+      "year": 2017,
+      "tmdbId": 402897,
+      "sourceRank": 15,
+      "reason": "Une piste pour l’humour noir et la satire politique. La succession de Staline transforme les luttes de pouvoir entre ministres en matière comique."
+    },
+    {
+      "rank": 3,
+      "title": "Wild Horse Nine",
+      "year": 2026,
+      "tmdbId": 891621,
+      "sourceRank": 16,
+      "reason": "Une piste pour la satire mêlée au polar. Deux agents de la CIA sont envoyés sur l’île de Pâques à la veille du coup d’État chilien de 1973."
+    }
+  ],
+  "removed": [
+    {
+      "rank": 1,
+      "title": "After Hours",
+      "year": 1985,
+      "tmdbId": 10843
+    },
+    {
+      "rank": 2,
+      "title": "Unstoppable",
+      "year": 2018,
+      "tmdbId": 554972
+    },
+    {
+      "rank": 3,
+      "title": "Mediterraneo",
+      "year": 1991,
+      "tmdbId": 38251
+    },
+    {
+      "rank": 5,
+      "title": "L'Arnaque",
+      "year": 1973,
+      "tmdbId": 9277
+    },
+    {
+      "rank": 6,
+      "title": "3 Idiots",
+      "year": 2009,
+      "tmdbId": 20453
+    },
+    {
+      "rank": 7,
+      "title": "¿Quieres ser mi novia?",
+      "year": 2026,
+      "tmdbId": 1601797
+    },
+    {
+      "rank": 8,
+      "title": "Estômago",
+      "year": 2008,
+      "tmdbId": 69335
+    },
+    {
+      "rank": 9,
+      "title": "Le Facteur",
+      "year": 1994,
+      "tmdbId": 11010
+    },
+    {
+      "rank": 10,
+      "title": "Hors normes",
+      "year": 2019,
+      "tmdbId": 579245
+    }
+  ],
+  "rejected": [
+    {
+      "rank": 4,
+      "title": "Riget II",
+      "year": 1998,
+      "tmdbId": 22140,
+      "reason": "Aucune preuve exploitable fournie ou preuve incompatible"
+    }
+  ]
+}
