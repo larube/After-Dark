@@ -101,7 +101,7 @@ export function tonightDiagnostic(input: {
     };
   };
   const acquired = new Set(acquisition.discovered);
-  const counts: Record<string, number> = {};
+  const counts: Record<string, number> = { profile_exclusion: 0 };
   for (const { causes } of trace.exclusions) {
     for (const [cause, value] of Object.entries(causes)) counts[cause] = (counts[cause] ?? 0) + Number(value);
   }
@@ -129,6 +129,7 @@ export type TonightDiagnostic = ReturnType<typeof tonightDiagnostic>;
 const causesFr: Record<string, string> = {
   seen: "déjà vu", dismissed: "refus explicite", country: "pays requis", language: "langue requise",
   duration: "durée maximale", content: "politique de contenu", blocked: "franchise exclue",
+  profile_exclusion: "verdict du profil éditorial",
   recent: "historique récent", weakEvidence: "indices insuffisants", periodMismatch: "exception de période insuffisamment étayée",
   genre: "hors genre", categoryEvidence: "indices de catégorie insuffisants",
   periodLimit: "limite d’exceptions de période",

@@ -63,9 +63,46 @@ export type LocalEditorialProfile = NonNullable<Awaited<ReturnType<typeof loadEd
 
 const countryNames = new Intl.DisplayNames("fr", { type: "region" });
 
+type FilmIdentity = {
+  title: string;
+  originalTitle?: string | null;
+  aliases: readonly string[];
+  year?: number | null;
+  metadata: { countries: readonly string[] };
+};
+
+function prepareIdentity(film: FilmIdentity) {
+  return {
+    year: film.year,
+    countries: film.metadata.countries,
+    names: new Set([film.title, film.originalTitle, ...film.aliases].flatMap((title) => title ? [normalizeTitle(title)] : [])),
+  };
+}
+
+type VerdictIdentity = LocalEditorialProfile["exclusions"][number];
+type PreparedIdentity = ReturnType<typeof prepareIdentity>;
+
+function matchesTitleAndYear({ names, year }: VerdictIdentity, film: PreparedIdentity) {
+  return film.year === year && names.some((name) => film.names.has(name));
+}
+
+function matchesCountry({ country }: VerdictIdentity, film: PreparedIdentity) {
+  return !country || film.countries.some((code) => normalizeTitle(countryNames.of(code) ?? code) === country);
+}
+
 export function matchesEditorialExclusion({ exclusions }: LocalEditorialProfile, film: TmdbFilm) {
-  const names = new Set([film.title, film.originalTitle, ...film.aliases].flatMap((title) => title ? [normalizeTitle(title)] : []));
-  return exclusions.some(({ names: aliases, year, country }) =>
-    film.year === year && aliases.some((alias) => names.has(alias)) &&
-    (!country || film.metadata.countries.some((code) => normalizeTitle(countryNames.of(code) ?? code) === country)));
+  const identity = prepareIdentity(film);
+  return exclusions.some((verdict) => matchesTitleAndYear(verdict, identity) && matchesCountry(verdict, identity));
+}
+
+export function editorialCatalogueExclusions({ exclusions }: LocalEditorialProfile, films: readonly (FilmIdentity & { id: number })[]) {
+  const identities = films.map((film) => ({ ...prepareIdentity(film), id: film.id }));
+  const excluded = new Set<number>();
+  for (const verdict of exclusions) {
+    const plausible = identities.filter((film) => matchesTitleAndYear(verdict, film) &&
+      (!film.countries.length || matchesCountry(verdict, film)));
+    // Missing country cannot confirm a match, but can keep an otherwise matching homonym ambiguous.
+    if (plausible.length === 1 && matchesCountry(verdict, plausible[0])) excluded.add(plausible[0].id);
+  }
+  return excluded;
 }

@@ -529,6 +529,100 @@ describe("intégration TMDB et SQLite", () => {
   });
 });
 
+describe("Exclusions JSON des catégories classiques", () => {
+  const profileFile = () => join(folder, "after-dark-editorial-profile-v1.json");
+
+  it("préserve les exclusions SQLite et le score des candidats restants dans les huit catégories", async () => {
+    const metadata = {
+      genres: ["Comedy", "Thriller", "Drama", "Horror", "Science Fiction"],
+      directors: ["Camille Martin"], countries: ["FR"], language: "fr", minutes: 100,
+      keywords: ["time travel"], synopsis: "Un rendez-vous manqué change le cours du récit.",
+      reputation: { source: "TMDB", average: 9, count: 500 },
+    };
+    const entries = [
+      ["Version locale", ["Alias confirmé"], 2010, ["FR"]],
+      ["Film refusé", [], 2010, ["FR"]],
+      ["Alias confirmé", [], 2020, ["FR"]],
+      ["Homonyme", [], 2010, ["FR"]],
+      ["Autre fiche", ["Homonyme"], 2010, ["GB"]],
+      ["Pays inconnu", [], 2010, []],
+      ["Vu dans SQLite", [], 2010, ["FR"]],
+      ["Refus SQLite", [], 2010, ["FR"]],
+      ["Titre original traduit", [], 2010, ["FR"]],
+      ...Array.from({ length: 10 }, (_, i) => [`Film de test ${i}`, [], 2010, ["FR"]] as const),
+    ] as const;
+    const { db } = database;
+    await importProfile(db, { version: 1, entries: entries.map(([title, aliases, year, countries], i) => ({
+      movie: { canonicalId: `pr51:${i}`, tmdbId: 800100 + i, displayTitle: title, aliases: [...aliases], year,
+        ...(i === 8 ? { originalTitle: "Titre original confirmé" } : {}),
+        metadata: { ...metadata, countries: [...countries], popularity: i === 8 ? 2.5 : i } },
+      ...(i === 6 ? { status: "seen" as const, evaluations: [{ kind: "historical_score" as const,
+        score: "10", source: "fixture", sourceId: "reference" }] } : {}),
+    })) });
+    const before = await readCatalogue(db);
+    await saveFeedback(db, { action: "intention", movieId: before.movies[7].id, intention: "not_interested" });
+    const state = await readCatalogue(db);
+    const fetcher = vi.fn<typeof fetch>();
+    const getClient = vi.fn(async () => undefined);
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubEnv("AFTER_DARK_EDITORIAL_DIAGNOSTIC", "0");
+    try {
+      const run = async (selectionCategory: SelectionCategory, directory?: string) => {
+        const capture = vi.fn<(report: TonightDiagnostic) => Promise<void>>(async () => {});
+        await findTonight(db, { ...criteria, selectionCategory }, getClient, now, true,
+          undefined, capture, false, undefined, undefined, directory);
+        return capture.mock.calls[0][0];
+      };
+      const categories = Object.keys(selectionCategories) as SelectionCategory[];
+      const baseline = [];
+      for (const category of categories) baseline.push(await run(category));
+      await writeFile(profileFile(), JSON.stringify({
+        schemaVersion: "1.0.0", editorialTheses: [], tasteNuances: [],
+        filmPreferences: { favoritesOrStrongLikes: {}, explicitNumericRatings: [], disappointmentsOrWeakReactions: [] },
+        observedRecommendationFeedback: { pr49: {
+          dejaVu: ["Alias confirmé (2010)", "Homonyme (2010)", "Pays inconnu (2010, France)", "Titre original confirmé (2010, France)"],
+          non: ["Film refusé (2010)"],
+        } },
+      }));
+      for (const [i, category] of categories.entries()) {
+        const actual = await run(category, folder);
+        expect(actual.pool.overlappingExclusionCounts.profile_exclusion).toBe(3);
+        const initial = [...baseline[i].selected, ...baseline[i].alternatives];
+        const excluded = [0, 1, 8].map((index) => state.movies[index].id);
+        expect(initial.filter(({ id }) => excluded.includes(id))).toHaveLength(3);
+        const candidates = [...actual.selected, ...actual.alternatives];
+        expect(candidates.map(({ id }) => id).sort()).toEqual(initial.map(({ id }) => id).filter((id) => !excluded.includes(id)).sort());
+        for (const { id, score, contributions } of candidates) {
+          expect(initial.find((film) => film.id === id)).toMatchObject({ score, contributions });
+        }
+        expect(actual.pool.overlappingExclusionCounts).toMatchObject({ seen: 1, dismissed: 1 });
+      }
+      expect(await readCatalogue(db)).toEqual(state);
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("retombe sur le résultat habituel si le fichier est absent ou invalide", async () => {
+    await cacheFilm(database.db, remote);
+    const input = { ...criteria, selectionCategory: "personal" as const };
+    const run = (directory?: string) => findTonight(database.db, input, async () => undefined, now, true,
+      undefined, undefined, false, undefined, undefined, directory);
+    const reference = await run();
+    expect(await run(folder)).toEqual(reference);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await writeFile(profileFile(), '{"privé":');
+      expect(await run(folder)).toEqual(reference);
+      expect(warn).toHaveBeenCalledWith("Profil éditorial local invalide ou illisible. Exclusions JSON ignorées.");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
 describe("Découverte éditoriale ouverte", () => {
   const filters = criteriaSchema.parse({
     ...criteria, mood: "surprise", selectionCategory: "editorial",
