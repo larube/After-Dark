@@ -70,6 +70,7 @@ function candidateEligibility(film: Film, criteria: Criteria, policy: CandidateP
   const content = policy.mode !== "legacy" && quality.exclusionReasons.length > 0;
   return { quality, causes: {
     ...eligibility(film, criteria), content, blocked: policy.excludedIds?.has(film.id) ?? false,
+    ...(policy.profileExcludedIds?.has(film.id) ? { profile_exclusion: true } : {}),
     ...(criteria.selectionCategory === "exploration" ? { missingExplorationDetails: !hasExplorationDetails(film) } : {}),
     ...(criteria.selectionCategory ? selectionGenreExclusions(film, criteria.selectionCategory, policy.genreTagsOnly) : {}),
   } };
@@ -202,7 +203,9 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   const candidates = catalogue.map((film) => candidateEligibility(film, criteria, policy));
   if (trace) trace.candidates = candidates;
   const eligibleFilms = catalogue.filter((film, index) => !Object.values(candidates[index].causes).some(Boolean));
-  const exposureRank = criteria.selectionCategory === "gems" ? exposureRanks(eligibleFilms) : undefined;
+  // Keep the population used by Pépites to calculate exposure ranks unchanged.
+  const exposureRank = criteria.selectionCategory === "gems" ? exposureRanks(catalogue.filter((_, index) =>
+    !Object.entries(candidates[index].causes).some(([cause, active]) => cause !== "profile_exclusion" && active))) : undefined;
   const scored = eligibleFilms.map((film) => scoreFilm(film, criteria, traits, model, rankingPolicy, preferences,
     policy.referenceDate, editorial, frequency, exposureRank?.get(film.id)));
   const selectable = scored.filter(({ convincing, categoryAccepted, periodMismatch }) => convincing && categoryAccepted && !periodMismatch);

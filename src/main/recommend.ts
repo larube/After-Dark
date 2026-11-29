@@ -9,6 +9,8 @@ import { selectionPreferences, type TonightPreferences } from "../domain/tonight
 import { tonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
 import { recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
+import { movieTitles } from "../db/schema";
+import { editorialCatalogueExclusions, loadEditorialProfile } from "./editorial-profile";
 import { editorialSelection } from "./editorial-selection";
 import { EditorialError, type EditorialProvider } from "./editorial-provider";
 import { acquireTonight } from "./acquire";
@@ -37,7 +39,7 @@ export async function localTmdb(directory: string) {
 export async function findTonight(
   db: CinemaDatabase, criteria: Criteria, getClient: () => Promise<TmdbClient | undefined>, now = new Date(), allowRecent = false,
   preferences?: TonightPreferences, onDiagnostic?: (report: TonightDiagnostic) => Promise<void>, profileHorror = false,
-  getEditorial?: () => Promise<EditorialProvider>, cancellation?: AbortSignal,
+  getEditorial?: () => Promise<EditorialProvider>, cancellation?: AbortSignal, editorialProfileDirectory?: string,
 ): Promise<Recommendation> {
   const selection = { ...selectionPreferences, ...preferences };
   const date = now.toISOString();
@@ -61,10 +63,32 @@ export async function findTonight(
   const strategy = profileHorror && criteria.selectionCategory === "horror" ? "profile" : "baseline";
   const { state, blocked, report } = await acquireTonight(db, catalogue, criteria, recent, history.round, now, getClient, preferences,
     { strategy, measure: !!onDiagnostic });
+  const localProfile = criteria.selectionCategory && editorialProfileDirectory
+    ? await loadEditorialProfile(editorialProfileDirectory).catch(() => {
+      console.warn("Profil éditorial local invalide ou illisible. Exclusions JSON ignorées.");
+      return undefined;
+    })
+    : undefined;
+  let profileExcludedIds: ReadonlySet<number> | undefined;
+  if (localProfile?.exclusions.length) {
+    const aliases = new Map<number, string[]>();
+    for (const { movieId, title } of await db.select().from(movieTitles)) {
+      const titles = aliases.get(movieId) ?? [];
+      titles.push(title);
+      aliases.set(movieId, titles);
+    }
+    const identities = new Map(state.movies.map((movie) => [movie.id, movie]));
+    profileExcludedIds = editorialCatalogueExclusions(localProfile, state.catalogue.map((film) => ({
+      ...film, originalTitle: identities.get(film.id)?.originalTitle, aliases: aliases.get(film.id) ?? [],
+    })));
+  }
   const args = [state.catalogue, state.signals, criteria, recent,
-    { referenceDate: date.slice(0, 10), excludedIds: blocked }, tonightAffinityModel, tonightRanking, selection, selectionSize] as const;
+    { referenceDate: date.slice(0, 10), excludedIds: blocked, profileExcludedIds }, tonightAffinityModel, tonightRanking, selection, selectionSize] as const;
   const exposure = allowRecent ? undefined : await readSelectionExposure(db);
   const trace = onDiagnostic ? diagnoseRecommendation(...args, undefined, exposure) : undefined;
+  if (criteria.selectionCategory && editorialProfileDirectory && process.env.AFTER_DARK_EDITORIAL_DIAGNOSTIC === "1") {
+    console.info("Exclusions du profil éditorial", JSON.stringify({ profile_exclusion: profileExcludedIds?.size ?? 0 }));
+  }
   const result = { ...(trace?.result ?? recommend(...args, exposure)), connection: report.connection };
   await saveRecommendation(db, criteria, result, date);
   if (trace && onDiagnostic) {
