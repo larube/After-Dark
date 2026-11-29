@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { cacheFilm, readCatalogue, readHistory, readSelectionExposure, resolveTmdbFilm, saveRecommendation } from "../db/recommendations";
-import type { CinemaDatabase } from "../db/client";
-import { blockedFranchises, movies } from "../db/schema";
+import type { CinemaDatabase, CinemaTransaction } from "../db/client";
+import { blockedFranchises, movies, movieTitles } from "../db/schema";
 import { franchiseExclusions } from "../db/franchises";
 import { signalValue } from "../domain/affinity";
 import { discoveryLabel } from "../domain/discovery-labels";
@@ -107,6 +107,9 @@ const failureLabels = {
   provider_refusal: "réponse refusée par le fournisseur", invalid_format: "format inattendu",
   empty: "liste vide", duplicate: "doublon", ambiguous: "identité ambiguë", unmatched: "film non confirmé par TMDB",
   no_longer_eligible: "film exclu ou incompatible", period: "limite de période dépassée",
+  supplement_unavailable: "complément indisponible",
+  known_exclusion: "identité déjà exclue dans le catalogue",
+  proposal_limit: "limite de propositions reçues",
   selection_limit: "limite de sélection atteinte", budget: "budget de vérification atteint", tmdb: "vérification TMDB interrompue",
 } as const;
 type Failure = keyof typeof failureLabels;
@@ -121,95 +124,134 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
   if (!client) throw new EditorialError("La Découverte éditoriale ouverte exige un jeton TMDB pour vérifier les films.");
   const { signals } = await readCatalogue(db);
   const profile = tasteProfile(signals);
-  const context = JSON.stringify({ profile, criteria, period: preferences.period && {
+  const context = { profile, criteria, period: preferences.period && {
     fromYear: preferences.period.fromYear, maxExceptions: preferences.period.maxExceptions,
-  } });
+  } };
   const provider = await getProvider();
-  const causes = new Set<Failure>();
-  function report(received: number, accepted: number, failures: Partial<Record<Failure, number>>) {
-    for (const cause of Object.keys(failures) as Failure[]) causes.add(cause);
-    if (process.env.AFTER_DARK_EDITORIAL_DIAGNOSTIC === "1") {
-      console.info("Diagnostic éditorial", JSON.stringify({ received, accepted, rejected: received - accepted, failures }));
-    }
-  }
-
-  let received = 0;
-  let suggestions: Suggestion[] = [];
   const failures: Partial<Record<Failure, number>> = {};
-  const reject = (cause: Failure) => { failures[cause] = (failures[cause] ?? 0) + 1; };
-  for (const repair of [false, true]) {
+  const reject = (cause: Failure, count = 1) => { failures[cause] = (failures[cause] ?? 0) + count; };
+  const verified: { film: TmdbFilm; reason: Suggestion["reason"] }[] = [];
+  const queried = new Map<string, { originalTitle: string; year: number }>();
+  const identities = new Set<number>();
+  const deadline = Date.now() + 75_000;
+  let tmdbTimeLeft = 30_000;
+  let received = 0;
+  let calls = 0;
+  let usableResponse = false;
+  let interrupted = false;
+
+  while (calls < 2 && !interrupted && tmdbTimeLeft > 0 && Date.now() < deadline && !cancellation?.aborted) {
+    const supplement = usableResponse;
+    const request = supplement ? { ...context, alreadyProposed: [...queried.values()] } : context;
+    calls++;
     let raw: unknown;
     try {
-      raw = await provider(context, repair);
+      raw = await provider(JSON.stringify(request), calls === 2 && !supplement);
     } catch (error) {
-      if (!(error instanceof EditorialResponseError)) throw error;
-      report(0, 0, { [error.category]: 1 });
-      continue;
+      if (error instanceof EditorialResponseError) {
+        reject(error.category);
+        continue;
+      }
+      if (!supplement || !(error instanceof EditorialError) || cancellation?.aborted) throw error;
+      reject("supplement_unavailable");
+      break;
     }
     const rows = raw && typeof raw === "object" && "suggestions" in raw && Array.isArray(raw.suggestions) ? raw.suggestions : undefined;
     if (!rows?.length) {
-      report(0, 0, { [rows ? "empty" : "invalid_format"]: 1 });
+      reject(rows ? "empty" : "invalid_format");
       continue;
     }
-    const parsed = rows.slice(0, editorialGenerationLimit).map((row) => editorialSuggestionSchema.safeParse(row));
-    suggestions = parsed.flatMap((row) => row.success ? [row.data] : []);
-    if (!suggestions.length) {
-      report(rows.length, 0, { invalid_format: rows.length });
-      continue;
+    received += rows.length;
+    const suggestions = rows.slice(0, editorialGenerationLimit).flatMap((row) => {
+      const parsed = editorialSuggestionSchema.safeParse(row);
+      if (!parsed.success) { reject("invalid_format"); return []; }
+      return [parsed.data];
+    });
+    if (rows.length > editorialGenerationLimit) reject("proposal_limit", rows.length - editorialGenerationLimit);
+    if (!suggestions.length) continue;
+    usableResponse = true;
+    const started = Date.now();
+    const stopAt = Math.min(deadline, started + tmdbTimeLeft);
+    const shouldPause = () => Date.now() >= stopAt || cancellation?.aborted === true;
+    for (const [index, suggestion] of suggestions.entries()) {
+      if (shouldPause()) {
+        reject("budget", suggestions.length - index);
+        break;
+      }
+      const key = normalizeTitle(suggestion.originalTitle) + ":" + suggestion.year;
+      if (queried.has(key)) { reject("duplicate"); continue; }
+      queried.set(key, { originalTitle: suggestion.originalTitle, year: suggestion.year });
+      try {
+        const match = await client.matchEditorialFilm(suggestion.originalTitle, suggestion.year, suggestion.director, shouldPause, identities);
+        if (match.status !== "matched") { reject(match.status); continue; }
+        if (identities.has(match.film.tmdbId)) { reject("duplicate"); continue; }
+        identities.add(match.film.tmdbId);
+        verified.push({ film: match.film, reason: suggestion.reason });
+      } catch (error) {
+        if (!(error instanceof TmdbError)) throw error;
+        reject("tmdb", suggestions.length - index);
+        interrupted = true;
+        break;
+      }
     }
-    received = rows.length;
-    if (parsed.length !== suggestions.length) failures.invalid_format = parsed.length - suggestions.length;
-    if (rows.length > parsed.length) failures.budget = rows.length - parsed.length;
-    break;
-  }
-  if (!suggestions.length) {
-    const details = [...causes].map((cause) => failureLabels[cause]).join(", ");
-    throw new EditorialError(`La réponse de l’IA ne contient aucune proposition éditoriale vérifiable (${details}).`);
+    tmdbTimeLeft -= Date.now() - started;
+    if (calls < 2 && !interrupted && tmdbTimeLeft > 0 && !cancellation?.aborted) {
+      const { ready } = await db.transaction((tx) => eligibleFilms(tx, () => {}));
+      const period = preferences.period;
+      const older = period ? ready.filter(({ film }) => film.year !== undefined && film.year < period.fromYear).length : 0;
+      if (ready.length - Math.max(0, older - (period?.maxExceptions ?? 0)) >= selectionSize) break;
+    }
   }
 
-  const verified: { film: TmdbFilm; reason: Suggestion["reason"] }[] = [];
-  const queried = new Set<string>();
-  const identities = new Set<number>();
-  const deadline = Date.now() + 30_000;
-  const shouldPause = () => Date.now() >= deadline || cancellation?.aborted === true;
-  for (const [index, suggestion] of suggestions.entries()) {
-    if (shouldPause()) {
-      failures.budget = (failures.budget ?? 0) + suggestions.length - index;
-      break;
-    }
-    const key = normalizeTitle(suggestion.originalTitle) + ":" + suggestion.year;
-    if (queried.has(key)) { reject("duplicate"); continue; }
-    queried.add(key);
-    try {
-      const match = await client.matchEditorialFilm(suggestion.originalTitle, suggestion.year, suggestion.director, shouldPause);
-      if (match.status !== "matched") { reject(match.status); continue; }
-      if (identities.has(match.film.tmdbId)) { reject("duplicate"); continue; }
-      identities.add(match.film.tmdbId);
-      verified.push({ film: match.film, reason: suggestion.reason });
-    } catch (error) {
-      if (!(error instanceof TmdbError)) throw error;
-      failures.tmdb = suggestions.length - index;
-      break;
+  function report(accepted: number) {
+    if (process.env.AFTER_DARK_EDITORIAL_DIAGNOSTIC === "1") {
+      console.info("Diagnostic éditorial", JSON.stringify({
+        calls, received, matched: verified.length, accepted, rejected: received - accepted, failures,
+      }));
     }
   }
 
   if (cancellation?.aborted) throw new EditorialError("La sélection éditoriale a été interrompue.");
-  const completed = await db.transaction(async (tx) => {
+  if (!usableResponse) {
+    report(0);
+    const details = Object.keys(failures).map((key) => failureLabels[key as Failure]).join(", ");
+    throw new EditorialError(`La réponse de l’IA ne contient aucune proposition éditoriale vérifiable (${details}).`);
+  }
+  async function eligibleFilms(tx: CinemaTransaction, record: typeof reject) {
     const state = await readCatalogue(tx);
     const { recent } = await readHistory(tx, recentSelectionLimit);
     const { counts } = await readSelectionExposure(tx);
     const blocked = await franchiseExclusions(tx, state.movies);
     const keys = new Set((await tx.select({ key: blockedFranchises.key }).from(blockedFranchises)).map(({ key }) => key));
     const known = new Map(state.catalogue.map((film) => [film.id, film]));
+    // A direct TMDB hit may point to a second local row. Also check exact titles
+    // and TMDB aliases against excluded identities, without merging either row.
+    const excluded = new Map<string, Set<number | null>>();
+    for (const { normalizedTitle, movieId } of await tx.select().from(movieTitles)) {
+      const film = known.get(movieId);
+      if (!film || !(film.status === "seen" || film.dismissed || blocked.has(movieId) || recent.has(movieId))) continue;
+      const years = excluded.get(normalizedTitle) ?? new Set<number | null>();
+      years.add(film.year);
+      excluded.set(normalizedTitle, years);
+    }
     const ready = [];
     const used = new Set<number>();
     for (const { film, reason } of verified) {
+      const year = film.year;
+      const years = film.releaseYears.filter((other) => year !== undefined && Math.abs(other - year) <= 1);
+      if ([film.title, film.originalTitle, ...film.aliases].some((title) => {
+        const matches = title && excluded.get(normalizeTitle(title));
+        return matches && [...matches].some((localYear) => localYear === null || localYear === year || years.includes(localYear));
+      })) {
+        record("known_exclusion");
+        continue;
+      }
       let local;
       try {
         local = await resolveTmdbFilm(tx, film);
       } catch (error) {
         if (!(error instanceof AmbiguousMovie)) throw error;
-        reject("ambiguous");
+        record("ambiguous");
         continue;
       }
       const existing = local && known.get(local.id);
@@ -218,13 +260,18 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
       if ((local && (!existing || recent.has(local.id))) || (franchise && keys.has(franchise.key)) ||
         !eligible(candidate, criteria, { excludedIds: blocked, referenceDate: now.toISOString().slice(0, 10) }) ||
         !hasExplorationDetails(candidate)) {
-        reject("no_longer_eligible");
+        record("no_longer_eligible");
         continue;
       }
-      if (local && used.has(local.id)) { reject("duplicate"); continue; }
+      if (local && used.has(local.id)) { record("duplicate"); continue; }
       if (local) used.add(local.id);
       ready.push({ film, local, reason, exposed: local !== undefined && counts.has(local.id) });
     }
+    return { ready, state };
+  }
+
+  const completed = await db.transaction(async (tx) => {
+    const { ready, state } = await eligibleFilms(tx, reject);
     const films: Recommendation["films"] = [];
     let older = 0;
     const period = preferences.period;
@@ -252,7 +299,7 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     if (films.length) await saveRecommendation(tx, criteria, result, now.toISOString());
     return { result, movies: films.length ? await tx.select().from(movies).all() : state.movies };
   });
-  report(received, completed.result.films.length, failures);
+  report(completed.result.films.length);
   if (!completed.result.films.length && failures.tmdb) throw new EditorialError("TMDB n’a pas pu terminer la vérification de cette séance.");
   return completed;
 }
