@@ -15,6 +15,7 @@ import { recommendationPoster } from "../src/main/posters";
 import { compareTonightAffinity } from "../src/diagnostics/tonight-affinity";
 import { writeTonightDiagnostic, type TonightDiagnostic } from "../src/diagnostics/tonight";
 import { readHorrorAcquisition, saveHorrorAcquisition } from "../src/main/horror-acquisition";
+import { localEditorial, type EditorialProvider } from "../src/main/editorial-provider";
 import { findTonight } from "../src/main/recommend";
 import { discoveryQueries, TmdbClient, TmdbError, type TmdbFilm } from "../src/main/tmdb";
 import { criteriaSchema, metadataSchema, recommendationSchema, selectionCategories, type SelectionCategory } from "../src/shared/recommendation";
@@ -545,7 +546,7 @@ describe("Découverte éditoriale ouverte", () => {
       synopsis: "Une enquête relie deux affaires classées.", minutes: 115, ...patch,
     }),
   });
-  const run = (client: TmdbClient, provider: () => Promise<unknown>) =>
+  const run = (client: TmdbClient, provider: EditorialProvider) =>
     findTonight(database.db, filters, async () => client, now, true, undefined, undefined, false, async () => provider);
 
   it("découvre par recherche et détails TMDB, et affiche un film absent de SQLite", async () => {
@@ -588,6 +589,64 @@ describe("Découverte éditoriale ouverte", () => {
     expect((await db.select().from(recommendationHistory)).map(({ movieId }) => movieId)).toEqual([result.films[0].id]);
     expect((await db.select().from(moodSessions))[0].criteria.selectionCategory).toBe("editorial");
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("charge le profil personnel, transmet les nuances et applique seulement les exclusions identifiées", async () => {
+    await writeFile(join(folder, "after-dark-editorial-profile-v1.json"), JSON.stringify({
+      schemaVersion: "1.0.0",
+      profileId: "identifiant-prive",
+      editorialTheses: [{ label: "Ironie", confidence: "prudente", examples: ["Exemple"], avoidOvergeneralization: "Selon le ton" }],
+      tasteNuances: [{ statement: "Aime le mélange des tons", evidence: "Deux exemples", status: "provisoire" }],
+      filmPreferences: {
+        favoritesOrStrongLikes: { cult: ["Référence"] },
+        explicitNumericRatings: [{ title: "Référence", ratingRange: [7.5, 9] }],
+        disappointmentsOrWeakReactions: [{ title: "Chronique 5", reaction: "mitigée", qualification: "Le rythme seulement" }, { title: "Autre film", reaction: "mitigée" }],
+      },
+      observedRecommendationFeedback: { pr49: {
+        dejaVu: ["Titre alternatif (2010)"], non: ["Titre refusé (2010, France)", "Titre sans année"],
+        envie: ["Chronique 4 (2010)"],
+      } },
+    }));
+    vi.stubEnv("AFTER_DARK_OPENAI_API_KEY", "cle-fictive");
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const { messages } = JSON.parse(String(init.body));
+      expect(JSON.parse(messages[1].content)).toMatchObject({
+        profile: { appreciated: [] },
+        editorialProfile: {
+          tasteNuances: [{ statement: "Aime le mélange des tons" }],
+          filmPreferences: { explicitNumericRatings: [{ ratingRange: [7.5, 9] }],
+            disappointmentsOrWeakReactions: [{ qualification: "Le rythme seulement" }, { reaction: "mitigée" }] },
+        },
+      });
+      expect(messages[1].content).not.toContain("Titre refusé");
+      expect(messages[1].content).not.toContain("identifiant-prive");
+      return Response.json({ choices: [{ message: { content: JSON.stringify({
+        suggestions: [1, 2, 3, 4, 5, 6].map((n) => guess(n)),
+      }) } }] });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const client = new TmdbClient("test");
+      vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title) => {
+        const n = Number(title.split(" ")[1]);
+        const film = verified(n);
+        film.aliases = [["Titre alternatif"], ["Titre alternatif"], ["Titre refusé"], [], [], ["Titre sans année"]][n - 1];
+        if (n === 2) { film.year = 2021; film.releaseYears = [2021]; }
+        return { status: "matched", film };
+      });
+      const profile = await localEditorial(folder);
+      const result = await run(client, profile);
+      expect(result.films.map(({ title }) => title)).toEqual([2, 4, 5, 6].map((n) => verified(n).title));
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect((await readCatalogue(database.db)).catalogue.every(({ status, dismissed }) => status === "unknown" && !dismissed)).toBe(true);
+
+      await writeFile(join(folder, "after-dark-editorial-profile-v1.json"), '{"schemaVersion":"2.0.0"}');
+      await expect(localEditorial(folder)).rejects.toThrow("profil éditorial local");
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuse une identité ambiguë et un crédit de réalisation incorrect", async () => {
