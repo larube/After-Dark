@@ -11,7 +11,7 @@ export const selectionCategories = {
   thriller: "Thriller", drama: "Drame", horror: "Horreur", scifi: "SF / Fantastique",
 } as const;
 export type SelectionCategory = keyof typeof selectionCategories;
-export const selectionModes = { ...selectionCategories, exploration: "Exploration" } as const;
+export const selectionModes = { ...selectionCategories, exploration: "Exploration", editorial: "Découverte éditoriale" } as const;
 export type SelectionMode = keyof typeof selectionModes;
 
 const mood = z.enum(["surprise", "laugh", "tension", "strange", "emotion", "immersion"]);

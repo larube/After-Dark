@@ -527,3 +527,91 @@ describe("intégration TMDB et SQLite", () => {
     expect(queries[2]).toMatchObject({ with_origin_country: "ES", with_original_language: "ja" });
   });
 });
+
+describe("Découverte éditoriale", () => {
+  const editorialCriteria = criteriaSchema.parse({
+    ...criteria, mood: "surprise", selectionCategory: "editorial",
+    requiredCountries: ["FR"], requiredLanguages: ["fr"], maxMinutes: 120,
+  });
+  const evidence = "Une enquêtrice remonte la piste d’un dossier oublié";
+  const suggestion = (id: number, excerpt = evidence) => ({
+    id, angle: "premise", evidence: excerpt, referenceId: null, referenceEvidence: null, uncertainty: "none",
+  });
+  const baseId = 800_000;
+  async function populate() {
+    const { db } = database;
+    const metadata = metadataSchema.parse({
+      genres: ["Thriller"], directors: ["Camille Martin"], keywords: ["investigation"],
+      countries: ["FR"], language: "fr", minutes: 104, synopsis: evidence + ". La nuit vient de tomber.",
+      reputation: { source: "TMDB", average: 9, count: 500 },
+    });
+    await importProfile(db, { version: 1, entries: Array.from({ length: 18 }, (_, index) => ({
+      movie: { canonicalId: `editorial:${index}`, displayTitle: `Chronique ${index}`, year: 2000 + index,
+        ...(index === 6 ? {} : { tmdbId: index === 2 ? 940721 : baseId + index }),
+        metadata: { ...metadata, ...(index === 3 ? { countries: ["US"] } : {}), ...(index === 4 ? { language: "en" } : {}),
+          ...(index === 5 ? { minutes: 140 } : {}), ...(index === 7 ? { synopsis: "" } : {}) } },
+      status: index === 0 ? "seen" : "unseen",
+    })) });
+    const { movies } = await readCatalogue(db);
+    await saveFeedback(db, { action: "intention", movieId: movies.find(({ tmdbId }) => tmdbId === baseId + 1)!.id, intention: "not_interested" });
+    await setFranchisePreference(db, null, "godzilla", true);
+  }
+
+  it("envoie uniquement les candidats vérifiés, conserve l’ordre et partage la rotation", async () => {
+    await populate();
+    const { db } = database;
+    const tmdb = vi.fn(async () => undefined);
+    const provider = vi.fn(async (context: string) => {
+      const { candidates } = JSON.parse(context) as { candidates: { id: number }[] };
+      expect(candidates.map(({ id }) => id).sort((a, b) => a - b)).toEqual(Array.from({ length: 10 }, (_, i) => baseId + 8 + i));
+      return { suggestions: candidates.sort((a, b) => b.id - a.id).map(({ id }) => suggestion(id)) };
+    });
+    const getEditorial = vi.fn(async () => provider);
+    const run = () => findTonight(db, editorialCriteria, tmdb, now, true, undefined, undefined, false, getEditorial);
+    const result = recommendationSchema.parse(await run());
+    expect(result.films.map(({ title }) => title)).toEqual(Array.from({ length: 10 }, (_, i) => `Chronique ${17 - i}`));
+    expect(result.films[0].reasons[0]).toContain(evidence);
+    const history = await db.select().from(recommendationHistory);
+    expect(history.map(({ movieId }) => movieId)).toEqual(result.films.map(({ id }) => id));
+    expect((await db.select().from(moodSessions))[0].criteria.selectionCategory).toBe("editorial");
+    expect(await run()).toMatchObject({ status: "no-match", films: [] });
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(tmdb).not.toHaveBeenCalled();
+
+    for (const selectionCategory of ["personal", "exploration"] as const) {
+      await findTonight(db, { ...editorialCriteria, selectionCategory }, tmdb, now, false, undefined, undefined, false, getEditorial);
+    }
+    expect(getEditorial).toHaveBeenCalledTimes(1);
+  });
+
+  it("retire les identifiants inventés ou dupliqués, les citations inventées et les films devenus refusés", async () => {
+    await populate();
+    const { db } = database;
+    const { movies } = await readCatalogue(db);
+    const id = movies.find(({ tmdbId }) => tmdbId === baseId + 8)!.id;
+    const invalid = { suggestions: [
+      suggestion(baseId + 8), suggestion(baseId + 9), suggestion(baseId + 9),
+      suggestion(baseId + 10, "Un fait inventé par le modèle"), suggestion(123),
+    ] };
+    const provider = vi.fn(async (_context: string, repair: boolean) => {
+      if (!repair) await saveFeedback(db, { action: "intention", movieId: id, intention: "not_interested" });
+      return invalid;
+    });
+    const result = await findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
+    expect(result.films.map(({ title }) => title)).toEqual(["Chronique 9"]);
+    expect(provider.mock.calls.map(([, repair]) => repair)).toEqual([false, true]);
+    expect(await db.select().from(recommendationHistory)).toHaveLength(1);
+  });
+
+  it("ne persiste rien si le fournisseur est indisponible ou si deux réponses sont invalides", async () => {
+    await populate();
+    const { db } = database;
+    const run = (provider: () => Promise<unknown>) =>
+      findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
+    await expect(run(async () => { throw new Error("Indisponible"); })).rejects.toThrow("Indisponible");
+    const malformed = vi.fn(async () => ({ suggestions: [{ id: baseId + 8 }] }));
+    await expect(run(malformed)).rejects.toThrow("aucune proposition éditoriale vérifiable");
+    expect(malformed).toHaveBeenCalledTimes(2);
+    expect(await db.select().from(moodSessions)).toEqual([]);
+  });
+});

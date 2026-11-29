@@ -10,6 +10,7 @@ export function CategorySelector({ value, onChange, busy }: {
   value: SelectionMode; onChange: (value: SelectionMode) => void; busy: boolean;
 }) {
   const explorationId = useId();
+  const editorialId = useId();
   return <fieldset className="mood-fieldset" disabled={busy}>
     <legend>Catégorie de sélection</legend>
     <div className="mood-grid">{selectionCategoryOrder.map((category) => <label className="mood" data-category={category} key={category}>
@@ -21,6 +22,13 @@ export function CategorySelector({ value, onChange, busy }: {
       <input name="selection-category" type="radio" value="exploration" checked={value === "exploration"}
         onChange={() => onChange("exploration")} aria-labelledby={explorationId} aria-describedby={explorationId + "-detail"} />
       <span><strong id={explorationId}>Exploration</strong><small id={explorationId + "-detail"}>Des films variés, en priorité ceux que tu n’as jamais reçus en Sélection.</small></span>
+    </label>
+    <label className="exploration-choice">
+      <input name="selection-category" type="radio" value="editorial" checked={value === "editorial"}
+        onChange={() => onChange("editorial")} aria-labelledby={editorialId} aria-describedby={editorialId + "-detail"} />
+      <span><strong id={editorialId}>Découverte éditoriale</strong><small id={editorialId + "-detail"}>
+        Sélection expérimentale assistée par IA. En la lançant, tu envoies à OpenAI des exemples de films appréciés ou décevants, des candidats et tes critères.
+      </small></span>
     </label>
   </fieldset>;
 }
