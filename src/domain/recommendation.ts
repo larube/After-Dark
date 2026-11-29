@@ -163,6 +163,7 @@ function diversityPenalty(candidate: Ranked, selected: Ranked[]) {
 }
 
 type Category = Recommendation["films"][number]["category"];
+type DiagnosticPriority = (filmId: number) => number;
 type Trace = {
   base: Ranked[];
   weak: Set<number>;
@@ -188,6 +189,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   experiment?: EditorialExperiment,
   inspectPool?: (pool: { beforeRotation: number; afterRotation: number }) => void,
   exposure?: SelectionExposure,
+  diagnosticPriority?: DiagnosticPriority,
 ) {
   const editorial = { ...productionEditorialPolicy, ...experiment };
   const traits = buildAffinity(signals, undefined, model !== "current");
@@ -235,9 +237,15 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
       return { ...row, score: row.score - cost, ...(cost ? { exposurePenalty: cost } : {}) };
     }).sort(compare) : ranking;
     // Combine renewal and composition within one relevance budget measured before exposure.
-    const shortlist = exposureCosts ? prioritized.filter((row) =>
+    let shortlist = exposureCosts ? prioritized.filter((row) =>
       row.score + (row.exposurePenalty ?? 0) >= minimumScore - 1e-9) : prioritized;
     if (shortlist.length) {
+      if (diagnosticPriority) {
+        // Leave the admissible pool intact and only reorder comparable scores after exposure.
+        const comparable = shortlist.filter(({ score }) => score >= shortlist[0].score - preferences.repeatedDecadePenalty)
+          .sort((a, b) => diagnosticPriority(b.candidate.film.id) - diagnosticPriority(a.candidate.film.id) || compare(a, b));
+        shortlist = comparable;
+      }
       const index = preferences.composition === "balanced" && rankingPolicy === tonightRanking
         ? compositionWinner(shortlist, selected, criteria, preferences.repeatedDecadePenalty) : 0;
       const winner = prioritized.indexOf(shortlist[index]);
@@ -288,9 +296,10 @@ export function tonightPool(catalogue: Film[], signals: Signal[], criteria: Crit
 
 export function diagnoseRecommendation(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,
   policy: CandidatePolicy = { referenceDate: todayUtc() }, model: TonightAffinityModel = "current", ranking: RankingPolicy = "relevance",
-  preferences: TonightPreferences = tonightDefaults, size = 5, experiment?: EditorialExperiment, exposure?: SelectionExposure) {
+  preferences: TonightPreferences = tonightDefaults, size = 5, experiment?: EditorialExperiment, exposure?: SelectionExposure,
+  diagnosticPriority?: DiagnosticPriority) {
   const trace: Trace = { base: [], weak: new Set(), categoryMismatch: new Set(), periodMismatch: new Set(), periodLimit: new Set(), steps: [], candidates: [] };
-  const result = runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size, trace, experiment, undefined, exposure);
+  const result = runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size, trace, experiment, undefined, exposure, diagnosticPriority);
   return {
     result, steps: trace.steps,
     exclusions: catalogue.map((film, index) => {

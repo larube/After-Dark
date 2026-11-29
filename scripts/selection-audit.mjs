@@ -4,12 +4,12 @@ import { createServer } from "vite";
 
 try {
   const { values } = parseArgs({ options: {
-    sqlite: { type: "string" }, output: { type: "string" }, date: { type: "string" }, criteria: { type: "string" }, "editorial-feasibility": { type: "boolean" }, "editorial-validation": { type: "boolean" }, renewal: { type: "boolean" }, composition: { type: "boolean" }, "acquisition-report": { type: "string" }, editorial: { type: "boolean" }, "editorial-production": { type: "boolean" }, "genre-editorial": { type: "boolean" },
+    sqlite: { type: "string" }, output: { type: "string" }, date: { type: "string" }, criteria: { type: "string" }, "editorial-feasibility": { type: "boolean" }, "editorial-validation": { type: "boolean" }, convergence: { type: "boolean" }, renewal: { type: "boolean" }, composition: { type: "boolean" }, "acquisition-report": { type: "string" }, editorial: { type: "boolean" }, "editorial-production": { type: "boolean" }, "genre-editorial": { type: "boolean" },
   } });
   if (!values.sqlite || !values.output || !values.date) {
-    throw Error("Usage : npm run diagnose:selection -- --sqlite <base> --output <dossier privé> --date <AAAA-MM-JJ> [--criteria <json>] [--editorial-validation | --editorial-feasibility | --renewal | --editorial | --editorial-production | --genre-editorial | --composition [--acquisition-report <json>]]");
+    throw Error("Usage : npm run diagnose:selection -- --sqlite <base> --output <dossier privé> --date <AAAA-MM-JJ> [--criteria <json>] [--editorial-validation | --editorial-feasibility | --convergence | --renewal | --editorial | --editorial-production | --genre-editorial | --composition [--acquisition-report <json>]]");
   }
-  if ([values["editorial-validation"], values["editorial-feasibility"], values.renewal, values.composition, values.editorial, values["editorial-production"], values["genre-editorial"]].filter(Boolean).length > 1) throw Error("Choisissez un seul mode éditorial.");
+  if ([values["editorial-validation"], values["editorial-feasibility"], values.convergence, values.renewal, values.composition, values.editorial, values["editorial-production"], values["genre-editorial"]].filter(Boolean).length > 1) throw Error("Choisissez un seul mode éditorial.");
   const server = await createServer({ configFile: false, logLevel: "error",
     server: { middlewareMode: true, watch: null, hmr: false, ws: false } });
   try {
@@ -21,6 +21,9 @@ try {
     } else if (values["editorial-feasibility"]) {
       const { writeEditorialFeasibility } = await server.ssrLoadModule("/src/diagnostics/editorial-feasibility.ts");
       await writeEditorialFeasibility({ ...values, criteria });
+    } else if (values.convergence) {
+      const { writeConvergenceAudit } = await server.ssrLoadModule("/src/diagnostics/convergence.ts");
+      await writeConvergenceAudit({ ...values, criteria });
     } else if (values.renewal) {
       const { writeRenewalAudit } = await server.ssrLoadModule("/src/diagnostics/renewal.ts");
       await writeRenewalAudit({ ...values, criteria });
@@ -38,7 +41,7 @@ try {
       const { writeSelectionAudit } = await server.ssrLoadModule("/src/diagnostics/selection.ts");
       await writeSelectionAudit({ ...values, criteria });
     }
-    console.log("Rapports Markdown et JSON générés dans le dossier privé.");
+    console.log(values.convergence ? "Rapport JSON généré dans le dossier privé." : "Rapports Markdown et JSON générés dans le dossier privé.");
   } finally {
     await server.close();
   }
