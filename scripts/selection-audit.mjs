@@ -4,18 +4,21 @@ import { createServer } from "vite";
 
 try {
   const { values } = parseArgs({ options: {
-    sqlite: { type: "string" }, output: { type: "string" }, date: { type: "string" }, criteria: { type: "string" }, "editorial-feasibility": { type: "boolean" }, "editorial-validation": { type: "boolean" }, convergence: { type: "boolean" }, renewal: { type: "boolean" }, composition: { type: "boolean" }, "acquisition-report": { type: "string" }, editorial: { type: "boolean" }, "editorial-production": { type: "boolean" }, "genre-editorial": { type: "boolean" },
+    "editorial-ranking": { type: "boolean" }, "profile-directory": { type: "string" }, sqlite: { type: "string" }, output: { type: "string" }, date: { type: "string" }, criteria: { type: "string" }, "editorial-feasibility": { type: "boolean" }, "editorial-validation": { type: "boolean" }, convergence: { type: "boolean" }, renewal: { type: "boolean" }, composition: { type: "boolean" }, "acquisition-report": { type: "string" }, editorial: { type: "boolean" }, "editorial-production": { type: "boolean" }, "genre-editorial": { type: "boolean" },
   } });
   if (!values.sqlite || !values.output || !values.date) {
-    throw Error("Usage : npm run diagnose:selection -- --sqlite <base> --output <dossier privé> --date <AAAA-MM-JJ> [--criteria <json>] [--editorial-validation | --editorial-feasibility | --convergence | --renewal | --editorial | --editorial-production | --genre-editorial | --composition [--acquisition-report <json>]]");
+    throw Error("Usage : npm run diagnose:selection -- --sqlite <base> --output <dossier privé> --date <AAAA-MM-JJ> [--criteria <json>] [--editorial-ranking [--profile-directory <dossier>] | --editorial-validation | --editorial-feasibility | --convergence | --renewal | --editorial | --editorial-production | --genre-editorial | --composition [--acquisition-report <json>]]");
   }
-  if ([values["editorial-validation"], values["editorial-feasibility"], values.convergence, values.renewal, values.composition, values.editorial, values["editorial-production"], values["genre-editorial"]].filter(Boolean).length > 1) throw Error("Choisissez un seul mode éditorial.");
+  if ([values["editorial-ranking"], values["editorial-validation"], values["editorial-feasibility"], values.convergence, values.renewal, values.composition, values.editorial, values["editorial-production"], values["genre-editorial"]].filter(Boolean).length > 1) throw Error("Choisissez un seul mode éditorial.");
   const server = await createServer({ configFile: false, logLevel: "error",
     server: { middlewareMode: true, watch: null, hmr: false, ws: false } });
   try {
 
     const criteria = values.criteria ? JSON.parse(await readFile(values.criteria, "utf8")) : undefined;
-    if (values["editorial-validation"]) {
+    if (values["editorial-ranking"]) {
+      const { writeEditorialRanking } = await server.ssrLoadModule("/src/diagnostics/editorial-ranking.ts");
+      await writeEditorialRanking({ ...values, criteria, profileDirectory: values["profile-directory"] });
+    } else if (values["editorial-validation"]) {
       const { writeEditorialValidation } = await server.ssrLoadModule("/src/diagnostics/editorial-validation.ts");
       await writeEditorialValidation(values);
     } else if (values["editorial-feasibility"]) {

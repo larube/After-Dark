@@ -170,6 +170,7 @@ function diversityPenalty(candidate: Ranked, selected: Ranked[]) {
 
 type Category = Recommendation["films"][number]["category"];
 type DiagnosticPriority = (filmId: number) => number;
+type EditorialTiebreak = { priority: DiagnosticPriority };
 type Trace = {
   base: Ranked[];
   weak: Set<number>;
@@ -182,6 +183,7 @@ type Trace = {
 type Step = {
   category: Category;
   composition?: { scoreLeader: number };
+  editorialTiebreak?: { from: number; to: number; gap: number };
   ranking: { id: number; rank: number; bonus: number; penalty: number; decadePenalty: number; score: number; exposurePenalty?: number }[];
 };
 
@@ -195,7 +197,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   experiment?: EditorialExperiment,
   inspectPool?: (pool: { beforeRotation: number; afterRotation: number }) => void,
   exposure?: SelectionExposure,
-  diagnosticPriority?: DiagnosticPriority,
+  diagnosticPriority?: DiagnosticPriority | EditorialTiebreak,
 ) {
   const editorial = { ...productionEditorialPolicy, ...experiment };
   const traits = buildAffinity(signals, undefined, model !== "current");
@@ -253,6 +255,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
     // Combine renewal and composition within one relevance budget measured before exposure.
     let shortlist = exposureCosts ? prioritized.filter((row) =>
       row.score + (row.exposurePenalty ?? 0) >= minimumScore - 1e-9) : prioritized;
+    let editorialTiebreak: Step["editorialTiebreak"];
     if (exploration) {
       const id = exploration.choose(ranking.map(({ candidate: { film, details } }) => ({
         id: film.id, preference: details.contributions.country + details.contributions.language + details.contributions.energy,
@@ -262,7 +265,7 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
       const winner = prioritized.findIndex(({ candidate }) => candidate.film.id === id);
       if (winner > 0) prioritized.unshift(prioritized.splice(winner, 1)[0]);
     } else if (shortlist.length) {
-      if (diagnosticPriority) {
+      if (typeof diagnosticPriority === "function") {
         // Leave the admissible pool intact and only reorder comparable scores after exposure.
         const comparable = shortlist.filter(({ score }) => score >= shortlist[0].score - preferences.repeatedDecadePenalty)
           .sort((a, b) => diagnosticPriority(b.candidate.film.id) - diagnosticPriority(a.candidate.film.id) || compare(a, b));
@@ -270,11 +273,29 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
       }
       const index = preferences.composition === "balanced" && rankingPolicy === tonightRanking
         ? compositionWinner(shortlist, selected, criteria, preferences.repeatedDecadePenalty) : 0;
-      const winner = prioritized.indexOf(shortlist[index]);
+      const standard = shortlist[index];
+      let chosen = standard;
+      if (typeof diagnosticPriority === "object" &&
+        (criteria.selectionCategory === "personal" || criteria.selectionCategory === "comedy")) {
+        const countries = (film: Film) => [...new Set(film.metadata.countries)].sort().join(",");
+        const era = (candidate: Ranked) => candidate.decade === null ? "unknown" : candidate.decade < 1980 ? "older" : "modern";
+        const priority = diagnosticPriority.priority;
+        for (const other of shortlist) {
+          if (Math.abs(other.score - standard.score) > preferences.repeatedDecadePenalty ||
+            other.candidate.older !== standard.candidate.older ||
+            era(other.candidate) !== era(standard.candidate) ||
+            countries(other.candidate.film) !== countries(standard.candidate.film)) continue;
+          if (priority(other.candidate.film.id) > priority(chosen.candidate.film.id)) chosen = other;
+        }
+        if (chosen !== standard) editorialTiebreak = {
+          from: standard.candidate.film.id, to: chosen.candidate.film.id, gap: standard.score - chosen.score,
+        };
+      }
+      const winner = prioritized.indexOf(chosen);
       if (winner > 0) prioritized.unshift(prioritized.splice(winner, 1)[0]);
     }
     if (trace && prioritized.length) trace.steps.push({
-      category, ...(originalLeader !== undefined && originalLeader !== prioritized[0].candidate.film.id
+      category, ...(editorialTiebreak ? { editorialTiebreak } : {}), ...(originalLeader !== undefined && originalLeader !== prioritized[0].candidate.film.id
         ? { composition: { scoreLeader: originalLeader } } : {}), ranking: prioritized.map(({ candidate, ...value }, index) => ({ id: candidate.film.id, rank: index + 1, ...value })),
     });
     const winner = prioritized.shift();
@@ -330,7 +351,7 @@ export function tonightPool(catalogue: Film[], signals: Signal[], criteria: Crit
 export function diagnoseRecommendation(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,
   policy: CandidatePolicy = { referenceDate: todayUtc() }, model: TonightAffinityModel = "current", ranking: RankingPolicy = "relevance",
   preferences: TonightPreferences = tonightDefaults, size = 5, experiment?: EditorialExperiment, exposure?: SelectionExposure,
-  diagnosticPriority?: DiagnosticPriority) {
+  diagnosticPriority?: DiagnosticPriority | EditorialTiebreak) {
   const trace: Trace = { base: [], weak: new Set(), categoryMismatch: new Set(), periodMismatch: new Set(), periodLimit: new Set(), steps: [], candidates: [] };
   const result = runRecommendation(catalogue, signals, criteria, recent, policy, model, ranking, preferences, size, trace, experiment, undefined, exposure, diagnosticPriority);
   return {

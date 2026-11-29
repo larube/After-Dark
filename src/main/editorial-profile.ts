@@ -1,6 +1,9 @@
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import type { CinemaDatabase } from "../db/client";
+import type { readCatalogue } from "../db/recommendations";
+import { movieTitles } from "../db/schema";
 import { normalizeTitle } from "../domain/ratings";
 import type { TmdbFilm } from "./tmdb";
 
@@ -105,4 +108,28 @@ export function editorialCatalogueExclusions({ exclusions }: LocalEditorialProfi
     if (plausible.length === 1 && matchesCountry(verdict, plausible[0])) excluded.add(plausible[0].id);
   }
   return excluded;
+}
+
+export async function readEditorialCatalogueIdentities(db: CinemaDatabase, state: Awaited<ReturnType<typeof readCatalogue>>) {
+  const aliases = new Map<number, string[]>();
+  for (const { movieId, title } of await db.select().from(movieTitles)) {
+    const titles = aliases.get(movieId) ?? [];
+    titles.push(title);
+    aliases.set(movieId, titles);
+  }
+  const originals = new Map(state.movies.map(({ id, originalTitle }) => [id, originalTitle]));
+  return state.catalogue.map((film) => ({
+    ...film, originalTitle: originals.get(film.id), aliases: aliases.get(film.id) ?? [],
+  }));
+}
+
+export function resolveEditorialReference<T extends FilmIdentity>(title: string, films: readonly T[]): T | undefined {
+  const [dated] = identity(title);
+  const names = dated?.names ?? title.split(/\s+\/\s+/).map(normalizeTitle);
+  const matches = films.filter((film) => {
+    const prepared = prepareIdentity(film);
+    return names.some((name) => prepared.names.has(name)) &&
+      (!dated || (matchesTitleAndYear(dated, prepared) && (!prepared.countries.length || matchesCountry(dated, prepared))));
+  });
+  if (matches.length === 1 && (!dated || matchesCountry(dated, prepareIdentity(matches[0])))) return matches[0];
 }

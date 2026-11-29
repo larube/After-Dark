@@ -9,8 +9,7 @@ import { selectionPreferences, type TonightPreferences } from "../domain/tonight
 import { tonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
 import { recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
-import { movieTitles } from "../db/schema";
-import { editorialCatalogueExclusions, loadEditorialProfile } from "./editorial-profile";
+import { editorialCatalogueExclusions, loadEditorialProfile, readEditorialCatalogueIdentities } from "./editorial-profile";
 import { editorialSelection } from "./editorial-selection";
 import { EditorialError, type EditorialProvider } from "./editorial-provider";
 import { acquireTonight } from "./acquire";
@@ -69,19 +68,9 @@ export async function findTonight(
       return undefined;
     })
     : undefined;
-  let profileExcludedIds: ReadonlySet<number> | undefined;
-  if (localProfile?.exclusions.length) {
-    const aliases = new Map<number, string[]>();
-    for (const { movieId, title } of await db.select().from(movieTitles)) {
-      const titles = aliases.get(movieId) ?? [];
-      titles.push(title);
-      aliases.set(movieId, titles);
-    }
-    const identities = new Map(state.movies.map((movie) => [movie.id, movie]));
-    profileExcludedIds = editorialCatalogueExclusions(localProfile, state.catalogue.map((film) => ({
-      ...film, originalTitle: identities.get(film.id)?.originalTitle, aliases: aliases.get(film.id) ?? [],
-    })));
-  }
+  const profileExcludedIds = localProfile?.exclusions.length
+    ? editorialCatalogueExclusions(localProfile, await readEditorialCatalogueIdentities(db, state))
+    : undefined;
   const args = [state.catalogue, state.signals, criteria, recent,
     { referenceDate: date.slice(0, 10), excludedIds: blocked, profileExcludedIds }, tonightAffinityModel, tonightRanking, selection, selectionSize] as const;
   const exposure = allowRecent ? undefined : await readSelectionExposure(db);
