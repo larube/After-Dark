@@ -13,6 +13,7 @@ import { abandonLab, answerLab, currentLab, exportLab, finishLab, labResults, pa
 import { getProfileSummary } from "../db/profile";
 import { importProfile } from "../import/profile";
 import { ipc, type DesktopApi } from "../shared/ipc";
+import { usesEditorialSelection } from "../shared/recommendation";
 
 import { cachedDiscoveryPosterPath, createDiscoveryPosters } from "./discovery-posters";
 import { openAllocine } from "./allocine";
@@ -198,7 +199,7 @@ void app.whenReady().then(async () => {
   register(ipc.recommend, async (db, owner, [criteria, allowRecent]): ReturnType<DesktopApi["recommend"]> => {
     if (importing || recommending || savingFeedback) return { ok: false, error: "Une opération est déjà en cours." };
     recommending = true;
-    const editorial = criteria.selectionCategory === "editorial";
+    const editorial = usesEditorialSelection(criteria);
     const cancellation = new AbortController();
     const abort = () => cancellation.abort();
     if (editorial) owner.once("closed", abort);

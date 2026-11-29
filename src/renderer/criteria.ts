@@ -19,10 +19,11 @@ export const defaultFilters: SessionFilters = {
   countriesRequired: false, languagesRequired: false,
 };
 
-export function readCriteria(filters: SessionFilters, selectionCategory: SelectionMode) {
+export function readCriteria(filters: SessionFilters, selectionCategory: SelectionMode, comedyEditorial = false) {
   const { duration, avoid, countries, languages, countriesRequired, languagesRequired } = filters;
   return criteriaSchema.safeParse({
     mood: "surprise", selectionCategory,
+    ...(selectionCategory === "comedy" && comedyEditorial ? { comedyEditorial: true } : {}),
     maxMinutes: duration ? durations.find(([minutes]) => String(minutes) === duration)?.[0] ?? NaN : undefined,
     avoid: avoid || undefined,
     preferredCountries: countriesRequired ? [] : countries,

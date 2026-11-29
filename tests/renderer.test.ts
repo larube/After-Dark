@@ -109,6 +109,9 @@ describe("Interface Neon Underground", () => {
       preferredCountries: [], requiredCountries: [], preferredLanguages: [], requiredLanguages: [],
     });
     expect(readCriteria({ ...defaultFilters, duration: "110" }, "personal").success).toBe(false);
+    expect(readCriteria(defaultFilters, "comedy").data).not.toHaveProperty("comedyEditorial");
+    expect(readCriteria(defaultFilters, "comedy", true).data).toMatchObject({ comedyEditorial: true });
+    expect(readCriteria(defaultFilters, "horror", true).data).not.toHaveProperty("comedyEditorial");
   });
 
   it("sérialise plusieurs pays et langues dans leurs champs respectifs et garde les choix entre recherches", () => {

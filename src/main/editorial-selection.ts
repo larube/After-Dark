@@ -119,6 +119,8 @@ type Failure = keyof typeof failureLabels;
 export async function editorialSelection(db: CinemaDatabase, criteria: Criteria, now: Date,
   preferences: TonightPreferences, getProvider: () => Promise<EditorialProvider>,
   getClient: () => Promise<TmdbClient | undefined>, cancellation?: AbortSignal) {
+  const comedy = criteria.selectionCategory === "comedy" ? criteria.comedyEditorial : undefined;
+  const period = comedy ? { fromYear: 1980, maxExceptions: 2 } : preferences.period;
   const client = await getClient().catch((error: unknown) => {
     if (error instanceof TmdbError) throw new EditorialError("Configure un jeton TMDB valide pour la Découverte éditoriale.");
     throw error;
@@ -128,8 +130,8 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
   const profile = tasteProfile(signals);
   const provider = await getProvider();
   const editorialProfile = provider.localProfile;
-  const context = { profile, editorialProfile: editorialProfile?.taste, criteria, period: preferences.period && {
-    fromYear: preferences.period.fromYear, maxExceptions: preferences.period.maxExceptions,
+  const context = { profile, editorialProfile: editorialProfile?.taste, criteria, period: period && {
+    fromYear: period.fromYear, maxExceptions: period.maxExceptions,
   } };
   const failures: Partial<Record<Failure, number>> = {};
   const reject = (cause: Failure, count = 1) => { failures[cause] = (failures[cause] ?? 0) + count; };
@@ -149,7 +151,7 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     calls++;
     let raw: unknown;
     try {
-      raw = await provider(JSON.stringify(request), calls === 2 && !supplement);
+      raw = await provider(JSON.stringify(request), calls === 2 && !supplement, comedy);
     } catch (error) {
       if (error instanceof EditorialResponseError) {
         reject(error.category);
@@ -200,7 +202,6 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     tmdbTimeLeft -= Date.now() - started;
     if (calls < 2 && !interrupted && tmdbTimeLeft > 0 && !cancellation?.aborted) {
       const { ready } = await db.transaction((tx) => eligibleFilms(tx, () => {}));
-      const period = preferences.period;
       const older = period ? ready.filter(({ film }) => film.year !== undefined && film.year < period.fromYear).length : 0;
       if (ready.length - Math.max(0, older - (period?.maxExceptions ?? 0)) >= selectionSize) break;
     }
@@ -209,6 +210,7 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
   function report(accepted: number) {
     if (process.env.AFTER_DARK_EDITORIAL_DIAGNOSTIC === "1") {
       console.info("Diagnostic éditorial", JSON.stringify({
+        ...(comedy ? { category: "comedy" } : {}),
         editorialProfileLoaded: editorialProfile !== undefined, calls, received, matched: verified.length, accepted, rejected: received - accepted, failures,
       }));
     }
@@ -281,7 +283,6 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     const { ready, state } = await eligibleFilms(tx, reject);
     const films: Recommendation["films"] = [];
     let older = 0;
-    const period = preferences.period;
     const olderLimit = period?.maxExceptions ?? Infinity;
     // Keep the editorial order. Prefer an unseen-in-history alternative only among adjacent proposals.
     for (let i = 0; i + 1 < ready.length; i += 2) {

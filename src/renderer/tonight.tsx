@@ -8,6 +8,7 @@ export function Tonight({ ready, onComplete, filmActions }: {
   ready: boolean; onComplete: () => void; filmActions: (film: Recommendation["films"][number], loading: boolean) => ReactNode;
 }) {
   const [category, setCategory] = useState<SelectionMode>("personal");
+  const [comedyEditorial, setComedyEditorial] = useState(false);
   const [filters, setFilters] = useState(defaultFilters);
   const [result, setResult] = useState<Recommendation>();
   const [selectionNumber, setSelectionNumber] = useState(0);
@@ -63,7 +64,7 @@ export function Tonight({ ready, onComplete, filmActions }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = readCriteria(filters, category);
+    const parsed = readCriteria(filters, category, comedyEditorial);
     if (!parsed.success) {
       setError("Les critères de séance sont invalides. Essayez de les réinitialiser.");
       return;
@@ -79,6 +80,20 @@ export function Tonight({ ready, onComplete, filmActions }: {
         <p className="hero-intro">Choisissez l’envie du moment.<br />On s’occupe du reste.</p>
       </header>
       <CategorySelector value={category} onChange={setCategory} busy={loading} />
+      {category === "comedy" && <label className="selection-ai">
+        <input type="checkbox" checked={comedyEditorial} disabled={loading}
+          aria-describedby="comedy-ai-help" onChange={(event) => {
+            setComedyEditorial(event.currentTarget.checked);
+            if (submitted?.selectionCategory === "comedy") {
+              setResult(undefined);
+              setSubmitted(undefined);
+            }
+            setError("");
+          }} />
+        <span>Découverte IA (expérimental)
+          <small id="comedy-ai-help">Utilise ton profil éditorial avec OpenAI et vérifie les films sur TMDB.</small>
+        </span>
+      </label>}
       <button className="button button-primary" type="submit" disabled={loading || !ready}>
         {loading ? "Recherche en cours…" : `Découvrir ${selectionSize} films`} <span aria-hidden="true">→</span>
       </button>
@@ -87,7 +102,7 @@ export function Tonight({ ready, onComplete, filmActions }: {
         <FilterPanel busy={loading} value={filters} onChange={setFilters} />
       </details>
     </form>
-    <Results category={submitted?.selectionCategory} headingRef={resultsHeading} result={result} posters={posters} selectionNumber={selectionNumber} loading={loading} ready={ready} error={error} filmActions={filmActions} repeat={(allowRecent) => {
+    <Results category={submitted?.selectionCategory} comedyEditorial={submitted?.comedyEditorial} headingRef={resultsHeading} result={result} posters={posters} selectionNumber={selectionNumber} loading={loading} ready={ready} error={error} filmActions={filmActions} repeat={(allowRecent) => {
       if (submitted) void request(submitted, allowRecent);
     }} />
   </>;

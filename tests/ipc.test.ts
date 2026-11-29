@@ -19,6 +19,16 @@ describe("contrats IPC", () => {
     expect(ipc.horrorAcquisition.response.safeParse({ ok: true, data: false }).success).toBe(true);
   });
 
+  it("réserve le pilote éditorial à Comédie sur le canal de recommandation", () => {
+    const criteria = { mood: "surprise", preferredCountries: [], requiredCountries: [],
+      preferredLanguages: [], requiredLanguages: [] };
+    expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory: "comedy" }, false]).success).toBe(true);
+    expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory: "comedy", comedyEditorial: true }, false]).success).toBe(true);
+    for (const selectionCategory of ["personal", "horror", "editorial", "exploration", undefined]) {
+      expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory, comedyEditorial: true }, false]).success).toBe(false);
+    }
+  });
+
   it("valide et borne les mutations de retours", () => {
     const request = { action: "seen", movieId: 2, score: 0, appreciation: "  Je me suis ennuyé.  " };
     expect(ipc.saveFeedback.request.parse([request])).toEqual([{ ...request, appreciation: "Je me suis ennuyé." }]);

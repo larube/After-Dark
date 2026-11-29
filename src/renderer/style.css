@@ -202,6 +202,13 @@ main { min-width: 0; max-width: 1380px; width: 100%; margin: 0 auto; padding: 0 
   background: var(--paper); color: #22110b; font: 600 .82rem var(--text); visibility: hidden;
 }
 .mood:has(input:checked) .mood-check { visibility: visible; }
+.selection-ai {
+  grid-column: 1 / -1; grid-row: 3; display: flex; align-items: flex-start; gap: 9px;
+  width: fit-content; color: var(--paper); font-weight: 600; cursor: pointer;
+}
+.selection-ai input { margin: .32em 0 0; accent-color: var(--accent); }
+.selection-ai small { display: block; font-weight: 400; }
+.programme:has(.selection-ai) > :is(.selection-refine, .button-primary) { grid-row: 4; }
 .selection-refine { grid-column: 1; grid-row: 3; min-width: 0; }
 .selection-refine > summary { min-height: 52px; color: var(--paper); }
 .selection-refine[open] { grid-column: 1 / -1; }
