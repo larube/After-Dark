@@ -1,0 +1,25 @@
+# Annotations éditoriales et recommandation
+
+**Décision C — arrêter cette piste pour le classement.** Les [24 annotations de PR42](editorial-annotations.json) documentent des différences utiles pour les fiches. Le passage à un signal de goût demanderait d’autres données. Les recoupements les plus solides sont déjà en grande partie décrits par les mots-clés locaux. Les nuances nouvelles sont rarement documentées à la fois chez une référence et chez un candidat.
+
+| Famille | Information transférable | Limite |
+| --- | --- | --- |
+| Humour et tonalité | Satire noire liée à une institution ou à un milieu social. Jeu impassible à vérifier séparément du rythme comique. | Docteur Folamour porte déjà les tags de satire et de comédie noire. Le jeu de Mandibules et l’espacement des gags de Steak décrivent deux procédés distincts. |
+| Construction narrative | Le passé traumatique révélé progressivement par retours en arrière est plus précis que « récit non linéaire ». | Les témoignages de Citizen Kane et la convergence des récits d’Amours chiennes remplissent des fonctions différentes. |
+| Atmosphère | Une tonalité récurrente pourrait être comparée si elle était documentée à l’échelle du film. | La mélancolie du trajet en train dans Le Voyage de Chihiro concerne une séquence. Même limite pour les traitements de la couleur dans Dune II et Blade Runner 2049. |
+| Hybridation | L’enquête criminelle comme véhicule de satire sociale est un rapprochement défendable. | Le slasher autoréflexif de Scream est déjà documenté par ses tags. L’enquête par cassettes dans Tesis décrit une prémisse différente. |
+| Mise en scène | Adresse au public, écoute comme outil d’enquête et contrepoint son-image sont des procédés observables à tester séparément. | L’adresse au public de Funny Games est déjà taguée. Un motif entendu par un témoin dans M le maudit joue un autre rôle que la réécoute et le montage sonore dans Boîte noire. |
+
+## Trois vérifications documentaires
+
+- **Memories of Murder / El Infierno.** Le premier mêle enquête et satire des institutions. Le second traite le crime organisé par la comédie noire et la satire politique. Le rapprochement apporte surtout la dimension satirique manquante dans la fiche de Memories of Murder. Le registre de comédie noire est déjà tagué chez El Infierno. Le rôle respectif de l’enquête et de la satire reste différent. [Annotations PR42](editorial-annotations.json) · [PDX Latin American Film Festival](https://tickets.hollywoodtheatre.org/websales/pages/info.aspx?epguid=8dd18df7-d7a3-44f4-aeb7-04ac33849182&evtinfo=22499~5f969332-ec94-41af-822d-5c7ec8f2ca2b)
+- **Shutter Island / Manchester by the Sea.** Les deux récits font remonter un passé traumatique par fragments. Le catalogue indique déjà le passé hanté pour le premier et une chronologie non linéaire pour le second. Le lien plus précis entre la mémoire et la structure ajoute une information descriptive. Son utilité dépend de ce que le spectateur a aimé dans le premier film, qui peut aussi tenir au suspense et au mystère. [Annotations PR42](editorial-annotations.json) · [Entretien de Kenneth Lonergan à la Writers Guild](https://www.wgaeast.org/onwriting-kenneth-lonergan-manchester-by-the-sea/)
+- **Docteur Folamour / La Mort de Staline.** La comédie noire rend visibles des mécanismes du pouvoir dans les deux films. La satire et la comédie noire figurent déjà parmi les tags locaux des deux titres. Le rapprochement illustre une bonne explication qui apporte peu au classement. [Annotations PR42](editorial-annotations.json) · [BFI](https://player.bfi.org.uk/rentals/film/watch-the-death-of-stalin-2017-online)
+
+## Comparaison avec la référence
+
+Vérification sur une copie locale en lecture seule avec le diagnostic existant de Sélection 1.9.0, catégorie Pour moi, sans filtre additionnel, avec historique, exposition et exclusions habituelles. Les rangs sont ceux du classement de base. L’admissibilité et la sélection finale sont vérifiées séparément. La comparaison privée des rangs et appréciations est conservée hors Git. Les caractéristiques ont été lues dans les sources avant d’interpréter les appréciations.
+
+La recherche a d’abord porté sur les 24 films annotés, puis sur des correspondances explicites de mots-clés du catalogue, sans tri par popularité. Dans les cas vérifiés, un rapprochement était déjà représenté dans les propositions du moteur. Les autres illustrent la redondance de certains tags ou un lien formel qui ne suffit pas à prédire un goût. Ce petit groupe de cas vérifiés ne mesure aucun gain de pertinence. Les films sans visionnage connu restent sans étiquette d’appréciation.
+
+Conserver ces descriptions pour expliquer ce qui distingue les films. Pour la découverte, tester à la place des candidats reliés à plusieurs films appréciés par des signaux indépendants déjà disponibles, par exemple un réalisateur et un sous-genre, puis vérifier les contre-exemples déjà évalués hors échantillon. Cela donne un moyen de mesurer la valeur des rapprochements sans lancer une nouvelle campagne d’annotation.
