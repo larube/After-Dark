@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { moods, selectionCategories, type SelectionCategory } from "../shared/recommendation";
+import { moods, selectionCategories, type SelectionCategory, type SelectionMode } from "../shared/recommendation";
 
 import { defaultFilters, durations, type SessionFilters } from "./criteria";
 
@@ -7,8 +7,9 @@ const moodOrder = ["surprise", "tension", "strange", "laugh", "emotion", "immers
 export const selectionCategoryOrder = Object.keys(selectionCategories) as SelectionCategory[];
 
 export function CategorySelector({ value, onChange, busy }: {
-  value: SelectionCategory; onChange: (value: SelectionCategory) => void; busy: boolean;
+  value: SelectionMode; onChange: (value: SelectionMode) => void; busy: boolean;
 }) {
+  const explorationId = useId();
   return <fieldset className="mood-fieldset" disabled={busy}>
     <legend>Catégorie de sélection</legend>
     <div className="mood-grid">{selectionCategoryOrder.map((category) => <label className="mood" data-category={category} key={category}>
@@ -16,6 +17,11 @@ export function CategorySelector({ value, onChange, busy }: {
       <span>{selectionCategories[category]}</span>
       <span className="mood-check" aria-hidden="true">✓</span>
     </label>)}</div>
+    <label className="exploration-choice">
+      <input name="selection-category" type="radio" value="exploration" checked={value === "exploration"}
+        onChange={() => onChange("exploration")} aria-labelledby={explorationId} aria-describedby={explorationId + "-detail"} />
+      <span><strong id={explorationId}>Exploration</strong><small id={explorationId + "-detail"}>Des films variés, en priorité ceux que tu n’as jamais reçus en Sélection.</small></span>
+    </label>
   </fieldset>;
 }
 

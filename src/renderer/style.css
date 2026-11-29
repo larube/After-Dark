@@ -188,6 +188,15 @@ main { min-width: 0; max-width: 1380px; width: 100%; margin: 0 auto; padding: 0 
 .mood:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
 .mood:has(input:disabled) { opacity: .65; cursor: default; }
 .mood input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+.exploration-choice {
+  display: flex; align-items: center; gap: .65rem; width: fit-content; max-width: 100%;
+  margin-top: 12px; padding: .5rem .75rem; border: 1px solid #817362; border-radius: 5px;
+  background: #120e0b; cursor: pointer;
+}
+.exploration-choice:has(input:checked) { border-color: #ffdfb8; background: #6d241c; }
+.exploration-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
+.exploration-choice input { accent-color: #ed581e; }
+.exploration-choice small { display: block; line-height: 1.35; }
 .mood-check {
   position: absolute; right: 4px; top: 4px; padding: 0 4px; border-radius: 2px;
   background: var(--paper); color: #22110b; font: 600 .82rem var(--text); visibility: hidden;

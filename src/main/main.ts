@@ -200,8 +200,8 @@ void app.whenReady().then(async () => {
     try {
       await enrichment?.settleWrite();
       const directory = app.getPath("userData");
-      const capture = captureTonight;
-      captureTonight = undefined;
+      const capture = criteria.selectionCategory === "exploration" ? undefined : captureTonight;
+      if (capture) captureTonight = undefined;
       const profileHorror = criteria.selectionCategory === "horror" && await readHorrorAcquisition(directory).catch(() => {
         console.error("Impossible de lire le réglage expérimental Horreur.");
         return false;

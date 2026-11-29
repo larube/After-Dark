@@ -1,6 +1,7 @@
 export type SelectionExposure = {
   counts: ReadonlyMap<number, number>;
   saved: ReadonlySet<number>;
+  sessionSeed?: string;
 };
 
 export const renewalMargin = (decadePenalty: number) => decadePenalty * 1.5;

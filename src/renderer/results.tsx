@@ -1,4 +1,4 @@
-import { selectionCategories, selectionSize, type SelectionCategory, type Recommendation } from "../shared/recommendation";
+import { selectionModes, selectionSize, type SelectionMode, type Recommendation } from "../shared/recommendation";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { FilmFranchise } from "./franchises";
 import { selectionExplanation, selectionWarnings } from "./selection-explanation";
@@ -20,11 +20,11 @@ const empty = {
   exhausted: ["Propositions récentes épuisées", "Les films compatibles ont déjà été proposés récemment."],
 } as const;
 
-function RecommendationCard({ film, actions, image }: {
-  film: Recommendation["films"][number]; actions: ReactNode; image?: string;
+function RecommendationCard({ film, actions, image, exploration }: {
+  film: Recommendation["films"][number]; actions: ReactNode; image?: string; exploration?: boolean;
 }) {
   const { title, year, metadata, posterData = image, reasons, warnings } = film;
-  const explanation = selectionExplanation(film);
+  const explanation = exploration ? reasons[0] : selectionExplanation(film);
   const cautions = selectionWarnings(warnings);
   const [skipped, setSkipped] = useState(false);
   const [franchise, setFranchise] = useState(film.franchise);
@@ -98,13 +98,14 @@ function RecommendationCard({ film, actions, image }: {
 }
 
 export function Results({ category, headingRef, result, posters, selectionNumber, loading, ready, error, repeat, filmActions }: {
-  category?: SelectionCategory;
+  category?: SelectionMode;
   headingRef?: Ref<HTMLHeadingElement>; result?: Recommendation; posters?: Record<number, string>; selectionNumber?: number; loading: boolean; ready: boolean; error: string; repeat: (allowRecent: boolean) => void;
   filmActions: (film: Recommendation["films"][number], loading: boolean) => ReactNode;
 }) {
+  const exploration = category === "exploration";
   return <section className="results" aria-labelledby="results-heading">
     <header className="results-header">
-      <h2 id="results-heading" ref={headingRef} tabIndex={-1}>Votre sélection à l’affiche</h2>
+      <h2 id="results-heading" ref={headingRef} tabIndex={-1}>{exploration ? "Votre exploration à l’affiche" : "Votre sélection à l’affiche"}</h2>
       {!!result?.films.length && <p className="results-count">{result.films.length} film{result.films.length > 1 ? "s" : ""}</p>}
       <p role="status" className="live-status">
         {loading ? "Recherche en cours…" : result ? connections[result.connection] : ""}
@@ -113,26 +114,30 @@ export function Results({ category, headingRef, result, posters, selectionNumber
     {error && <p className="notice error" role="alert">{error}</p>}
     {loading && <div className="loading-bar" aria-hidden="true" />}
     {result && <div aria-busy={loading}>
-      {!result.personalized && <p className="profile-note">Votre profil a encore peu de signaux exploitables. La sélection s’appuie sur le catalogue et vos critères.</p>}
+      {!result.personalized && !exploration && <p className="profile-note">Votre profil a encore peu de signaux exploitables. La sélection s’appuie sur le catalogue et vos critères.</p>}
+      {exploration && !!result.exploration?.previouslyOffered && <p className="profile-note" role="status">
+        Le vivier inédit ne suffit pas à compléter cette exploration. Films déjà proposés, hors historique récent · {result.exploration.previouslyOffered}.
+      </p>}
       {result.status !== "ready" && <div className="empty"><h3>{empty[result.status][0]}</h3>
-        <p>{result.status === "no-match" && category && category !== "personal"
-          ? `Aucun film admissible pour « ${selectionCategories[category]} » avec les données et les filtres actuels.` : empty[result.status][1]}</p>
+        <p>{exploration && result.status === "exhausted" ? "Tous les films admissibles figurent dans l’historique récent. Modifie les filtres ou reviens après d’autres sélections."
+          : result.status === "no-match" && category && category !== "personal"
+          ? `Aucun film admissible pour « ${selectionModes[category]} » avec les données et les filtres actuels.` : empty[result.status][1]}</p>
       </div>}
       {category && category !== "personal" && result.films.length > 0 && result.films.length < selectionSize &&
-        <p className="profile-note">{result.films.length} sur {selectionSize} proposés pour « {selectionCategories[category]} » avec les critères actuels et l’historique récent.</p>}
+        <p className="profile-note">{result.films.length} sur {selectionSize} proposés pour « {selectionModes[category]} » avec les critères actuels et l’historique récent.</p>}
       {result.films.length > 0 && <div className="film-list" key={selectionNumber}>
         <div className="featured">
-          <RecommendationCard key={result.films[0].id} film={result.films[0]} image={posters?.[result.films[0].id]} actions={filmActions(result.films[0], loading)} />
+          <RecommendationCard key={result.films[0].id} film={result.films[0]} image={posters?.[result.films[0].id]} actions={filmActions(result.films[0], loading)} exploration={exploration} />
         </div>
         {result.films.length > 1 && <ol className="alternatives" start={2} role="list" aria-label="Propositions suivantes">
           {result.films.slice(1).map((film) => <li key={film.id}>
-            <RecommendationCard film={film} image={posters?.[film.id]} actions={filmActions(film, loading)} />
+            <RecommendationCard film={film} image={posters?.[film.id]} actions={filmActions(film, loading)} exploration={exploration} />
           </li>)}
         </ol>}
       </div>}
       {result.status !== "empty" && <div className="actions">
-        <button className="button" type="button" disabled={loading || !ready} onClick={() => repeat(false)}>Autres propositions</button>
-        {result.status === "exhausted" && <button className="button button-quiet" type="button" disabled={loading || !ready}
+        <button className="button" type="button" disabled={loading || !ready || (exploration && result.status !== "ready")} onClick={() => repeat(false)}>{exploration ? "Explorer encore" : "Autres propositions"}</button>
+        {!exploration && result.status === "exhausted" && <button className="button button-quiet" type="button" disabled={loading || !ready}
           onClick={() => repeat(true)}>Revoir des propositions récentes</button>}
       </div>}
     </div>}

@@ -12,11 +12,28 @@ import { Tonight } from "../src/renderer/tonight";
 import { AppShell } from "../src/renderer/shell";
 
 describe("Interface Neon Underground", () => {
-  it("préserve les huit radios natives et leur sélection", () => {
+  it("préserve les huit catégories et ajoute Exploration dans le même groupe clavier", () => {
     const html = renderToStaticMarkup(createElement(CategorySelector, { value: "horror", onChange() {}, busy: false }));
     for (const category of selectionCategoryOrder) expect(html).toContain(`value="${category}"`);
-    expect(html.match(/type="radio"/g)).toHaveLength(8);
+    expect(html.match(/type="radio"/g)).toHaveLength(9);
+    expect(html).toMatch(/type="radio"[^>]+name="selection-category"[^>]+value="exploration"/);
     expect(html).toMatch(/checked="" value="horror"/);
+  });
+
+  it("annonce le repli d’Exploration, conserve les actions et protège l’historique récent", () => {
+    const reason = "Déjà proposé par le passé, hors de l’historique récent.";
+    const result = recommendationSchema.parse({
+      connection: "cached", personalized: false, status: "ready", exploration: { previouslyOffered: 1 },
+      films: [{ id: 1, title: "Un film", year: 2000, category: "safe", metadata: {}, reasons: [reason], warnings: [] }],
+    });
+    const props = { category: "exploration" as const, ready: true, loading: false, error: "", repeat() {}, filmActions: () => "Actions film" };
+    const html = renderToStaticMarkup(createElement(Results, { ...props, result }));
+    for (const text of ["Le vivier inédit", reason, "Actions film", "1 sur 10 proposés", "Explorer encore"]) expect(html).toContain(text);
+    const exhausted = { ...result, status: "exhausted" as const, films: [], exploration: { previouslyOffered: 0 } };
+    const exhaustedHtml = renderToStaticMarkup(createElement(Results, { ...props, result: exhausted }));
+    expect(exhaustedHtml).toContain("Tous les films admissibles figurent dans l’historique récent");
+    expect(exhaustedHtml).not.toContain("Revoir des propositions récentes");
+    expect(exhaustedHtml).toMatch(/<button[^>]*disabled=""[^>]*>Explorer encore/);
   });
 
   it("ouvre la Sélection avec un seul bouton principal et les filtres repliés", () => {

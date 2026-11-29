@@ -1,4 +1,4 @@
-import type { SelectionCategory } from "../shared/recommendation";
+import type { SelectionMode } from "../shared/recommendation";
 import type { Film } from "./recommendation";
 import { normalizeTitle } from "./ratings";
 
@@ -13,7 +13,7 @@ const genres = {
   scifi: { ids: [878, 14], names: ["science fiction", "fantasy", "fantastique"] },
 };
 
-export function selectionGenre(category?: SelectionCategory) {
+export function selectionGenre(category?: SelectionMode) {
   return category && category in genres ? genres[category as keyof typeof genres] : undefined;
 }
 
@@ -27,7 +27,7 @@ const familyGenre = { ids: [10751], names: ["family", "familial", "famille"] };
 const crimeOrMystery = { ids: [80, 9648], names: ["crime", "mystery", "mystere"] };
 const youthKeywords = new Set(["cartoon", "cartoon dog", "talking dog", "horror for children"]);
 
-export function selectionGenreExclusions(film: Film, category: SelectionCategory, tagsOnly = false): { genre: boolean; familyHorror?: true } {
+export function selectionGenreExclusions(film: Film, category: SelectionMode, tagsOnly = false): { genre: boolean; familyHorror?: true } {
   const genre = selectionGenre(category);
   if (!genre) return { genre: false };
   const tagged = hasGenre(film, genre);
@@ -47,7 +47,7 @@ export function selectionGenreExclusions(film: Film, category: SelectionCategory
   return { genre: false };
 }
 
-export function matchesSelectionGenre(film: Film, category?: SelectionCategory, tagsOnly = false) {
+export function matchesSelectionGenre(film: Film, category?: SelectionMode, tagsOnly = false) {
   return !category || !Object.values(selectionGenreExclusions(film, category, tagsOnly)).some(Boolean);
 }
 
@@ -83,7 +83,7 @@ export const productionEditorialPolicy: EditorialPolicy = {
   gems: { minimumAffinity: 0.8 },
 };
 
-export function categoryEvidence(category: SelectionCategory | undefined, film: Film, referenceDate: string,
+export function categoryEvidence(category: SelectionMode | undefined, film: Film, referenceDate: string,
   reputation: number, affinity: number, lessExposedThan: number | undefined, policy: EditorialPolicy) {
   const supported = (film.metadata.reputation?.count ?? 0) >= reputationPriorVotes;
   if (category === "classics") {

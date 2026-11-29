@@ -5,6 +5,7 @@ import { type EditorialExperiment, type EditorialPolicy, productionEditorialPoli
 import { exposurePenalty, renewalMargin, type SelectionExposure } from "./selection-renewal";
 import { compositionWinner } from "./selection-composition";
 import { normalizeTitle } from "./ratings";
+import { explorationPicker, hasExplorationDetails } from "./exploration";
 
 import { affinityDetails, buildAffinity, catalogueFrequency, features, type TonightAffinityModel } from "./affinity";
 export { affinityFor, buildAffinity, qualitativeWeights } from "./affinity";
@@ -67,6 +68,7 @@ function candidateEligibility(film: Film, criteria: Criteria, policy: CandidateP
   const content = policy.mode !== "legacy" && quality.exclusionReasons.length > 0;
   return { quality, causes: {
     ...eligibility(film, criteria), content, blocked: policy.excludedIds?.has(film.id) ?? false,
+    ...(criteria.selectionCategory === "exploration" ? { missingExplorationDetails: !hasExplorationDetails(film) } : {}),
     ...(criteria.selectionCategory ? selectionGenreExclusions(film, criteria.selectionCategory, policy.genreTagsOnly) : {}),
   } };
 }
@@ -201,6 +203,8 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   const scored = eligibleFilms.map((film) => scoreFilm(film, criteria, traits, model, rankingPolicy, preferences,
     policy.referenceDate, editorial, frequency, exposureRank?.get(film.id)));
   const selectable = scored.filter(({ convincing, categoryAccepted, periodMismatch }) => convincing && categoryAccepted && !periodMismatch);
+  const exploration = criteria.selectionCategory === "exploration"
+    ? explorationPicker(selectable.map(({ film }) => film), exposure) : undefined;
   const available = scored.filter(({ film }) => !recent.has(film.id));
   let ranked = selectable.filter(({ film }) => !recent.has(film.id));
   inspectPool?.({ beforeRotation: selectable.length, afterRotation: ranked.length });
@@ -216,7 +220,8 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   const classicPeriod = criteria.selectionCategory === "classics" ? editorial.classics.period : "current";
   const olderLimit = classicPeriod === "current" && usesTonightPreferences(rankingPolicy) ? preferences.period?.maxExceptions ?? Infinity : Infinity;
   let olderSelected = 0;
-  const renewal = rankingPolicy === tonightRanking ? exposure : undefined;
+  let previouslyOffered = 0;
+  const renewal = rankingPolicy === tonightRanking && !exploration ? exposure : undefined;
   const margin = renewalMargin(preferences.repeatedDecadePenalty);
   const exposureCosts = renewal && new Map(ranked.map(({ film }) => [film.id, exposurePenalty(film.id, renewal, margin)]));
   const compare = (a: { candidate: Ranked; score: number }, b: typeof a) => b.score - a.score || a.candidate.film.id - b.candidate.film.id;
@@ -239,7 +244,14 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
     // Combine renewal and composition within one relevance budget measured before exposure.
     let shortlist = exposureCosts ? prioritized.filter((row) =>
       row.score + (row.exposurePenalty ?? 0) >= minimumScore - 1e-9) : prioritized;
-    if (shortlist.length) {
+    if (exploration) {
+      const id = exploration.choose(ranking.map(({ candidate: { film, details } }) => ({
+        id: film.id, preference: details.contributions.country + details.contributions.language + details.contributions.energy,
+        avoided: details.avoided?.weight ?? 0,
+      })));
+      const winner = prioritized.findIndex(({ candidate }) => candidate.film.id === id);
+      if (winner > 0) prioritized.unshift(prioritized.splice(winner, 1)[0]);
+    } else if (shortlist.length) {
       if (diagnosticPriority) {
         // Leave the admissible pool intact and only reorder comparable scores after exposure.
         const comparable = shortlist.filter(({ score }) => score >= shortlist[0].score - preferences.repeatedDecadePenalty)
@@ -265,6 +277,13 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
     void _status;
     void _dismissed;
     const reasons = [...candidate.reasons];
+    if (exploration) {
+      const prior = exploration.exposures(film.id);
+      previouslyOffered += Number(prior > 0);
+      reasons.unshift(prior > 0
+        ? "Déjà proposé par le passé, hors de l’historique récent."
+        : "Jamais proposé dans tes sélections. Il respecte tes critères obligatoires.");
+    }
     if (rankingPolicy === "legacy" && category === "gem" && candidate.exploration >= 0.5) reasons.push("Popularité TMDB modérée, favorisée pour la découverte.");
     if (rankingPolicy === "legacy" && category === "wildcard" && selected.length > 1) reasons.push("Proposition choisie aussi pour varier la sélection.");
     if (!reasons.length) reasons.push("Film disponible dans le catalogue et compatible avec les filtres obligatoires.");
@@ -277,7 +296,9 @@ function runRecommendation(catalogue: Film[], signals: Signal[], criteria: Crite
   }
   const status = films.length ? "ready" : !catalogue.some((film) => film.status !== "seen")
     ? "empty" : selectable.some(({ older }) => !older || olderLimit > 0) ? "exhausted" : "no-match";
-  return { films, personalized: selected.some((candidate) => candidate.affinity !== 0), status } as const;
+  return { films, personalized: selected.some((candidate) => candidate.affinity !== 0), status,
+    ...(exploration ? { exploration: { previouslyOffered } } : {}),
+  } as const;
 }
 
 export function recommend(catalogue: Film[], signals: Signal[], criteria: Criteria, recent: ReadonlySet<number>,

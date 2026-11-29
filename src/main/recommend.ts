@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { CinemaDatabase } from "../db/client";
 import { readCatalogue, readHistory, readSelectionExposure, saveRecommendation } from "../db/recommendations";
 import { filmFranchise } from "../domain/franchises";
+import { franchiseExclusions } from "../db/franchises";
 import { selectionPreferences, type TonightPreferences } from "../domain/tonight-preferences";
 import { tonightDiagnostic, type TonightDiagnostic } from "../diagnostics/tonight";
 import { diagnoseRecommendation, recommend, tonightAffinityModel, tonightRanking } from "../domain/recommendation";
@@ -37,12 +38,21 @@ export async function findTonight(
 ): Promise<Recommendation> {
   const catalogue = await readCatalogue(db);
   const history = await readHistory(db, recentSelectionLimit);
+  const date = now.toISOString();
+  const selection = { ...selectionPreferences, ...preferences };
+  if (criteria.selectionCategory === "exploration") {
+    const excludedIds = await franchiseExclusions(db, catalogue.movies);
+    const exposure = await readSelectionExposure(db);
+    const result: Recommendation = { ...recommend(catalogue.catalogue, catalogue.signals, criteria, history.recent,
+      { referenceDate: date.slice(0, 10), excludedIds }, tonightAffinityModel, tonightRanking, selection, selectionSize,
+      { ...exposure, sessionSeed: date.slice(0, 10) + ":" + (history.round + 1) }), connection: "cached" };
+    if (result.films.length) await saveRecommendation(db, criteria, result, date);
+    return withFranchises(result, catalogue.movies);
+  }
   const recent = allowRecent ? new Set<number>() : history.recent;
   const strategy = profileHorror && criteria.selectionCategory === "horror" ? "profile" : "baseline";
   const { state, blocked, report } = await acquireTonight(db, catalogue, criteria, recent, history.round, now, getClient, preferences,
     { strategy, measure: !!onDiagnostic });
-  const date = now.toISOString();
-  const selection = { ...selectionPreferences, ...preferences };
   const args = [state.catalogue, state.signals, criteria, recent,
     { referenceDate: date.slice(0, 10), excludedIds: blocked }, tonightAffinityModel, tonightRanking, selection, selectionSize] as const;
   const exposure = allowRecent ? undefined : await readSelectionExposure(db);
@@ -59,7 +69,11 @@ export async function findTonight(
       console.error("Impossible d’écrire le diagnostic Ce soir.");
     }
   }
-  const movies = new Map(state.movies.map((movie) => [movie.id, movie]));
+  return withFranchises(result, state.movies);
+}
+
+function withFranchises(result: Recommendation, storedMovies: Awaited<ReturnType<typeof readCatalogue>>["movies"]): Recommendation {
+  const movies = new Map(storedMovies.map((movie) => [movie.id, movie]));
   return { ...result, films: result.films.map((film) => {
     const movie = movies.get(film.id);
     const franchise = movie && filmFranchise(movie);

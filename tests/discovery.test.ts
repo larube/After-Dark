@@ -321,6 +321,54 @@ describe("intégration TMDB et SQLite", () => {
     expect(small.films.every(({ title }) => !["Rotation 0", "Rotation 1", "Rotation 2"].includes(title))).toBe(true);
   });
 
+  it("explore le catalogue local, enregistre les films affichés et annonce le repli sans revoir les récents", async () => {
+    const { db } = database;
+    const metadata = { genres: ["Thriller"], synopsis: "Une enquête entraîne le protagoniste hors de sa ville.",
+      minutes: 105, countries: ["FR"], language: "fr", reputation: { source: "TMDB" as const, average: 8.5, count: 900 } };
+    await importProfile(db, { version: 1, entries: Array.from({ length: 69 }, (_, index) => ({
+      movie: { canonicalId: `explore:${index}`, displayTitle: `Exploration ${index}`, year: index === 8 ? 1960 : 1990 + index % 30,
+        ...(index === 2 ? { tmdbId: 940721 } : {}),
+        metadata: { ...metadata, ...(index === 3 ? { synopsis: "" } : {}), ...(index === 4 ? { minutes: 20 } : {}),
+          ...(index === 5 ? { countries: ["US"] } : {}), ...(index === 6 ? { language: "en" } : {}),
+          ...(index === 7 ? { minutes: 130 } : {}), ...(index === 9 || index === 10 ? { minutes: 100 } : {}) } },
+      status: index === 0 ? "seen" : "unseen",
+    })) });
+    const { movies } = await readCatalogue(db);
+    const refused = movies.find(({ displayTitle }) => displayTitle === "Exploration 1")!.id;
+    await saveFeedback(db, { action: "intention", movieId: refused, intention: "not_interested" });
+    await setFranchisePreference(db, null, "godzilla", true);
+    const getClient = vi.fn(async () => undefined);
+    const filters = { ...criteria, mood: "surprise", selectionCategory: "exploration", requiredCountries: ["FR"],
+      requiredLanguages: ["fr"], maxMinutes: 110 } as const;
+    const parsed = criteriaSchema.parse(filters);
+    const run = () => findTonight(db, parsed, getClient, now);
+    const offered = new Set<number>();
+    for (let session = 0; session < 6; session++) {
+      const result = await run();
+      expect(recommendationSchema.parse(result)).toMatchObject({ connection: "cached", exploration: { previouslyOffered: 0 } });
+      expect(result.films).toHaveLength(10);
+      for (const film of result.films) {
+        expect(Number(film.title.split(" ")[1])).toBeGreaterThanOrEqual(9);
+        expect(film.reasons[0]).toMatch(/^Jamais proposé/);
+        expect(offered.has(film.id)).toBe(false);
+        offered.add(film.id);
+      }
+    }
+    const exposure = await readSelectionExposure(db);
+    expect(exposure.counts).toEqual(new Map([...offered].map((id) => [id, 1])));
+    const history = await db.select().from(recommendationHistory);
+    expect(history).toHaveLength(60);
+    const recent = new Set(history.filter(({ moodSessionId }) => moodSessionId >= 4).map(({ movieId }) => movieId));
+    const fallback = await findTonight(db, parsed, getClient, now, true);
+    expect(fallback.exploration).toEqual({ previouslyOffered: 10 });
+    expect(fallback.films.every(({ id, reasons }) => !recent.has(id) && reasons[0].startsWith("Déjà proposé"))).toBe(true);
+    const narrow = { ...parsed, maxMinutes: 100 };
+    const partial = await findTonight(db, narrow, getClient, now);
+    expect(partial.films.length).toBeLessThan(10);
+    expect(await findTonight(db, narrow, getClient, now, true)).toMatchObject({ status: "exhausted", films: [] });
+    expect(getClient).not.toHaveBeenCalled();
+  });
+
   it("écarte les films fictifs du profil d’exemple et retrouve une affiche locale sans réseau", async () => {
     const { db } = database;
     await importProfile(db, { version: 1, entries: [
