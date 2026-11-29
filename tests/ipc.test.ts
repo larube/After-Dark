@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ipc } from "../src/shared/ipc";
+import { selectionCategories } from "../src/shared/recommendation";
 
 describe("contrats IPC", () => {
   it("n’accepte ni chemin depuis le renderer ni argument dans les deux canaux", () => {
@@ -19,14 +20,21 @@ describe("contrats IPC", () => {
     expect(ipc.horrorAcquisition.response.safeParse({ ok: true, data: false }).success).toBe(true);
   });
 
-  it("réserve le pilote éditorial à Comédie sur le canal de recommandation", () => {
+  it("valide les huit catégories classiques et convertit le format Comédie de la PR54", () => {
     const criteria = { mood: "surprise", preferredCountries: [], requiredCountries: [],
       preferredLanguages: [], requiredLanguages: [] };
-    expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory: "comedy" }, false]).success).toBe(true);
-    expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory: "comedy", comedyEditorial: true }, false]).success).toBe(true);
-    for (const selectionCategory of ["personal", "horror", "editorial", "exploration", undefined]) {
-      expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory, comedyEditorial: true }, false]).success).toBe(false);
+    for (const selectionCategory of Object.keys(selectionCategories)) {
+      const classic = { ...criteria, selectionCategory };
+      expect(ipc.recommend.request.parse([classic, false])).toEqual([classic, false]);
+      const ai = { ...classic, discoveryAi: true };
+      expect(ipc.recommend.request.parse([ai, false])).toEqual([ai, false]);
     }
+    expect(ipc.recommend.request.parse([{ ...criteria, selectionCategory: "comedy", comedyEditorial: true }, false]))
+      .toEqual([{ ...criteria, selectionCategory: "comedy", discoveryAi: true }, false]);
+    for (const selectionCategory of ["editorial", "exploration", undefined]) {
+      expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory, discoveryAi: true }, false]).success).toBe(false);
+    }
+    expect(ipc.recommend.request.safeParse([{ ...criteria, selectionCategory: "horror", comedyEditorial: true }, false]).success).toBe(false);
   });
 
   it("valide et borne les mutations de retours", () => {

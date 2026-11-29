@@ -58,7 +58,8 @@ describe("Interface Neon Underground", () => {
     expect(html).toMatch(/<header class="hero">.*Votre séance personnelle.*<h1>Sélection<\/h1>/);
     expect(html).toMatch(/checked="" value="personal"\/><span>Pour moi<\/span>/);
     expect(html.match(/type="submit"/g)).toHaveLength(1);
-    expect(html).toMatch(/<fieldset class="mood-fieldset".*<\/fieldset><button[^>]*type="submit"[^>]*>.*Découvrir 10 films.*<details class="selection-refine"><summary>Affiner/);
+    expect(html).toMatch(/<input type="checkbox" aria-describedby="discovery-ai-help"\/>/);
+    expect(html).toMatch(/<fieldset class="mood-fieldset".*<\/fieldset><label class="selection-ai".*<\/label><button[^>]*type="submit"[^>]*>.*Découvrir 10 films.*<details class="selection-refine"><summary>Affiner/);
     const shell = renderToStaticMarkup(createElement(AppShell, {
       page: "tonight", status: "Base locale prête", navigate() {}, children: null,
     }));
@@ -109,9 +110,9 @@ describe("Interface Neon Underground", () => {
       preferredCountries: [], requiredCountries: [], preferredLanguages: [], requiredLanguages: [],
     });
     expect(readCriteria({ ...defaultFilters, duration: "110" }, "personal").success).toBe(false);
-    expect(readCriteria(defaultFilters, "comedy").data).not.toHaveProperty("comedyEditorial");
-    expect(readCriteria(defaultFilters, "comedy", true).data).toMatchObject({ comedyEditorial: true });
-    expect(readCriteria(defaultFilters, "horror", true).data).not.toHaveProperty("comedyEditorial");
+    expect(readCriteria(defaultFilters, "comedy").data).not.toHaveProperty("discoveryAi");
+    expect(readCriteria(defaultFilters, "comedy", true).data).toMatchObject({ discoveryAi: true });
+    expect(readCriteria(defaultFilters, "exploration", true).data).not.toHaveProperty("discoveryAi");
   });
 
   it("sérialise plusieurs pays et langues dans leurs champs respectifs et garde les choix entre recherches", () => {
