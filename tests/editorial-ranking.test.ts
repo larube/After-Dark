@@ -25,7 +25,7 @@ const profile: LocalEditorialProfile = {
       disappointmentsOrWeakReactions: [],
     },
   },
-  exclusions: [{ names: ["titre 2"], year: 2014, country: undefined }],
+  exclusions: [{ names: ["titre 2"], year: 2014, country: "france" }],
 };
 const exposure = { counts: new Map([[1, 1]]), saved: new Set<number>() };
 const snapshot = { catalogue: films, signals: [], movies: [], round: 17, recent: new Set([3]), excludedIds: new Set([4]) };
