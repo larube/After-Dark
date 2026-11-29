@@ -1,0 +1,530 @@
+{
+  "version": "editorial-annotations-v1",
+  "identifiant": "TMDB movie ID",
+  "controle": "Vérification documentaire par une seule personne. Une corroboration indique une observation ou un témoignage distinct, sans mesure d’accord entre annotateurs.",
+  "dimensions": [
+    "mise_en_scene",
+    "narration",
+    "humour",
+    "tonalité",
+    "atmosphère",
+    "hybridation"
+  ],
+  "films": [
+    {
+      "tmdbId": 10234,
+      "titre": "Funny Games",
+      "annee": 1997,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Adresses à la caméra",
+          "justification": "Les agresseurs interrompent l’action pour s’adresser au public.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Criterion, fiche du film",
+            "url": "https://www.criterion.com/films/28836-funny-games"
+          },
+          "nouveaute": "déjà présent",
+          "comparaisonLocale": "Mot-clé breaking the fourth wall.",
+          "corroboration": {
+            "nom": "Damian Cox et Michael Levine, analyse du film (Bond University)",
+            "url": "https://pure.bond.edu.au/ws/files/46818821/3_Damian_Cox_Michael_P_Levine_full.pdf",
+            "constat": "Décrit l’adresse à la caméra et précise que son usage est ponctuel."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 234,
+      "titre": "Le Cabinet du docteur Caligari",
+      "annee": 1920,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Décors peints aux perspectives déformées",
+          "justification": "Les lignes obliques des décors peints déforment l’espace où se déplacent les personnages.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "BFI, section Caligari",
+            "url": "https://www.bfi.org.uk/lists/10-great-german-expressionist-films"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les tags expressionnistes indiquent le mouvement, sans décrire le décor.",
+          "corroboration": {
+            "nom": "Post-Perspectival Aesthetics in The Cabinet of Dr. Caligari, analyse avec photogrammes",
+            "url": "https://static.mediapart.fr/files/2020/03/22/post-perspectival-aesthetics-in-the-cabi.pdf",
+            "constat": "Les photogrammes et l’analyse des perspectives confirment la géométrie déformée des décors."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 11324,
+      "titre": "Shutter Island",
+      "annee": 2010,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Retours en arrière traumatiques",
+          "justification": "Des retours en arrière interrompent l’enquête pour montrer des traumatismes de Teddy liés à la guerre.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Roger Ebert, critique",
+            "url": "https://www.rogerebert.com/reviews/shutter-island-2010"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Dachau et le passé hanté sont signalés, sans préciser la construction par retours en arrière.",
+          "corroboration": {
+            "nom": "Plugged In, compte rendu de scènes",
+            "url": "https://www.pluggedin.com/movie-reviews/shutterisland/",
+            "constat": "Décrit également les retours en arrière liés à la libération du camp."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 663260,
+      "titre": "Boîte noire",
+      "annee": 2021,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Écoute guidée par le montage son",
+          "justification": "L’enregistrement est rejoué, avec des niveaux de dégradation et un mixage qui rendent certains mots plus audibles.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "CNC, entretien avec le monteur son Nicolas Bouvet",
+            "url": "https://www.cnc.fr/cinema/actualites/dans-boite-noire-on-dirige-lecoute-du-spectateur_1532044"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Le crash et la conspiration sont signalés. Les variations d’écoute ne le sont pas."
+        }
+      ]
+    },
+    {
+      "tmdbId": 11423,
+      "titre": "Memories of Murder",
+      "annee": 2003,
+      "annotations": [
+        {
+          "dimension": "hybridation",
+          "valeur": "Enquête criminelle et satire sociale noire",
+          "justification": "Les méthodes et rivalités des enquêteurs d’une affaire réelle sont traitées sur un registre satirique.",
+          "etat": "vérifié",
+          "confiance": "moyenne",
+          "source": {
+            "nom": "BFI Player, présentation du film",
+            "url": "https://player.bfi.org.uk/subscription/film/watch-memories-of-murder-2003-online"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "L’enquête et les violences policières sont taguées sans le registre satirique."
+        }
+      ]
+    },
+    {
+      "tmdbId": 832,
+      "titre": "M le maudit",
+      "annee": 1931,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Reconnaissance par un motif sifflé",
+          "justification": "Le sifflement d’un thème de Grieg revient et permet au vendeur de ballons de reconnaître le meurtrier.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Colloquia Germanica 44(3), analyse du son de M",
+            "url": "https://elibrary.narr.digital/xibrary/cg-2011-3"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les tags enquête et tueur en série ne décrivent pas le rôle du motif sonore."
+        }
+      ]
+    },
+    {
+      "tmdbId": 4232,
+      "titre": "Scream",
+      "annee": 1996,
+      "annotations": [
+        {
+          "dimension": "hybridation",
+          "valeur": "Slasher qui commente les conventions du genre",
+          "justification": "Les adolescents parlent de films et transposent leurs conventions, notamment la classification par âge, dans leurs échanges.",
+          "etat": "vérifié",
+          "confiance": "moyenne",
+          "source": {
+            "nom": "Sight and Sound, critique de 1997",
+            "url": "https://www.bfi.org.uk/sight-and-sound/reviews/most-self-aware-slasher-ever-made-scream-reviewed-1997"
+          },
+          "nouveaute": "déjà présent",
+          "comparaisonLocale": "La combinaison slasher et self-referential signale déjà l’essentiel."
+        }
+      ]
+    },
+    {
+      "tmdbId": 9299,
+      "titre": "Tesis",
+      "annee": 1996,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Enquête déclenchée par des cassettes vidéo",
+          "justification": "La recherche universitaire sur les images violentes conduit l’héroïne vers des enregistrements qui deviennent des pièces de l’enquête.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Academia de Cine, présentation de la projection",
+            "url": "https://www.academiadecine.com/actividades/tesis/"
+          },
+          "nouveaute": "déjà présent",
+          "comparaisonLocale": "La prémisse et les tags film in film, video tape et video archive l’établissent déjà. Aucune annotation de style n’en est déduite."
+        }
+      ]
+    },
+    {
+      "tmdbId": 935,
+      "titre": "Docteur Folamour",
+      "annee": 1964,
+      "annotations": [
+        {
+          "dimension": "tonalité",
+          "valeur": "Satire noire de la dissuasion nucléaire",
+          "justification": "Le récit de crise nucléaire est traité comme une satire de la logique militaire et de ses dirigeants.",
+          "etat": "vérifié",
+          "confiance": "moyenne",
+          "source": {
+            "nom": "Criterion, Dr. Strangelove: The Darkest Room",
+            "url": "https://www.criterion.com/current/posts/4119-dr-strangelove-the-darkest-room"
+          },
+          "nouveaute": "déjà présent",
+          "comparaisonLocale": "Les mots-clés satire, dark comedy et nuclear weapons suffisent pour ce niveau de description."
+        }
+      ]
+    },
+    {
+      "tmdbId": 48769,
+      "titre": "Papy fait de la résistance",
+      "annee": 1983,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Épilogue en faux débat télévisé",
+          "justification": "Le film quitte la fiction d’époque pour un pastiche des Dossiers de l’écran, où les personnages reparaissent en débat.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "DVDClassik, critique de Justin Kwedi",
+            "url": "https://www.dvdclassik.com/critique/papy-fait-de-la-resistance-poire"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Le mot-clé débat ne décrit ni le faux plateau ni sa place d’épilogue.",
+          "corroboration": {
+            "nom": "Ouest-France, présentation du film",
+            "url": "https://lemans.maville.com/actu/actudet_--papy-fait-de-la-resistance-parodie-culte-et-caustique-sur-france-2-_54135-5572281_actu.Htm",
+            "constat": "Identifie le plateau de débat parodique en fin de film."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 762,
+      "titre": "Monty Python : Sacré Graal !",
+      "annee": 1975,
+      "annotations": [
+        {
+          "dimension": "humour",
+          "valeur": "Gag sonore des montures imaginaires",
+          "justification": "Les personnages miment des cavaliers et des noix de coco entrechoquées tiennent lieu de sabots.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "BFI, entretien de Terry Gilliam",
+            "url": "https://www.bfi.org.uk/interviews/terry-gilliam-his-50-year-directing-career"
+          },
+          "nouveaute": "déjà présent",
+          "comparaisonLocale": "Le synopsis décrit explicitement les noix de coco entrechoquées."
+        }
+      ]
+    },
+    {
+      "tmdbId": 638965,
+      "titre": "Mandibules",
+      "annee": 2020,
+      "annotations": [
+        {
+          "dimension": "humour",
+          "valeur": "Absurde joué avec sérieux",
+          "justification": "La critique relève le jeu impassible qui traite la découverte grotesque comme une situation ordinaire.",
+          "etat": "vérifié",
+          "confiance": "moyenne",
+          "source": {
+            "nom": "Los Angeles Times, critique de Noel Murray",
+            "url": "https://www.latimes.com/entertainment-arts/movies/story/2021-07-22/review-mandibles"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "La prémisse est déjà décrite. Le jeu dans le registre du sérieux ne l’est pas."
+        }
+      ]
+    },
+    {
+      "tmdbId": 15,
+      "titre": "Citizen Kane",
+      "annee": 1941,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Portrait par souvenirs de plusieurs témoins",
+          "justification": "L’enquête sur Kane ouvre des retours en arrière qui passent par les récits de personnes l’ayant connu.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "BFI, 20 inspired visual moments in Citizen Kane",
+            "url": "https://www.bfi.org.uk/features/20-inspired-visual-moments-citizen-kane"
+          },
+          "nouveaute": "déjà présent",
+          "comparaisonLocale": "Le synopsis cite les entretiens avec des proches et le mot-clé told in flashback précise la forme."
+        }
+      ]
+    },
+    {
+      "tmdbId": 872585,
+      "titre": "Oppenheimer",
+      "annee": 2023,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Noir et blanc pour le fil de Strauss",
+          "justification": "Le noir et blanc distingue le volet associé à Lewis Strauss des séquences en couleur centrées sur Oppenheimer.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Criterion, Christopher Nolan’s Oppenheimer, passage citant Stephanie Zacharek",
+            "url": "https://www.criterion.com/current/posts/8208-christopher-nolan-s-oppenheimer"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les données locales ne décrivent pas cette distinction des points de vue par la photographie."
+        }
+      ]
+    },
+    {
+      "tmdbId": 693134,
+      "titre": "Dune : Deuxième partie",
+      "annee": 2024,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Infrarouge monochrome sur Giedi Prime",
+          "justification": "Pour les extérieurs de Giedi Prime, la capture infrarouge produit l’image monochrome propre à ces séquences.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Filmmaker Magazine, entretien avec Greig Fraser",
+            "url": "https://filmmakermagazine.com/126135-interview-cinematographer-greig-fraser-dune-part-two/"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les tags space opera et desert ne décrivent pas la photographie de Giedi Prime.",
+          "corroboration": {
+            "nom": "The Credits, entretien avec le superviseur VFX Paul Lambert",
+            "url": "https://www.motionpictures.org/2025/02/oscar-nominated-vfx-supervisor-paul-lambert-on-infrared-insanity-in-dune-part-two/",
+            "constat": "Confirme le tournage infrarouge de la scène d’arène."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 335984,
+      "titre": "Blade Runner 2049",
+      "annee": 2017,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Brume orange du Las Vegas déserté",
+          "justification": "La séquence de Las Vegas enveloppe les décors et les personnages dans une brume orange quasi uniforme.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "American Cinematographer, Uncanny Valley",
+            "url": "https://cdn.theasc.com/AC1217-Blade-Runner-2047.pdf"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "La ville est taguée sans traitement de la couleur."
+        }
+      ]
+    },
+    {
+      "tmdbId": 204,
+      "titre": "Le Salaire de la peur",
+      "annee": 1953,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Longue installation avant le trajet",
+          "justification": "Le récit séjourne d’abord dans le village et fait attendre le départ du convoi, dont le voyage concentre ensuite le suspense.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "The Independent, analyse du film",
+            "url": "https://www.the-independent.com/arts-entertainment/films/features/movies-you-might-have-missed-the-wages-of-fear-henrigeorges-clouzot-a8151341.html"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Le trajet et le suspense sont présents, mais pas la séparation du récit en deux temps."
+        }
+      ]
+    },
+    {
+      "tmdbId": 55,
+      "titre": "Amours chiennes",
+      "annee": 2000,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Trois récits qui convergent vers un accident",
+          "justification": "Trois histoires distinctes se croisent autour d’un même accident de voiture.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Criterion, article sur l’édition du film",
+            "url": "https://www.criterion.com/current/posts/7244-the-problem-solving-artist-behind-our-amores-perros-cover"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les données indiquent les récits multiples et la non-linéarité. Le point de convergence n’est pas précisé.",
+          "corroboration": {
+            "nom": "The Guardian, critique de Peter Bradshaw à Cannes",
+            "url": "https://www.theguardian.com/culture/2000/may/17/artsfeatures.cannesfilmfestival1",
+            "constat": "Relève indépendamment la convergence des trois récits autour de l’accident."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 129,
+      "titre": "Le Voyage de Chihiro",
+      "annee": 2001,
+      "annotations": [
+        {
+          "dimension": "atmosphère",
+          "valeur": "Mélancolie du trajet en train",
+          "justification": "La critique de Susan Napier situe une inflexion mélancolique dans le dernier tiers et l’illustre par le trajet en train.",
+          "etat": "vérifié",
+          "confiance": "moyenne",
+          "source": {
+            "nom": "BFI, commentaire signé de Susan Napier",
+            "url": "https://www.bfi.org.uk/film/f25b5afd-4b55-598b-8bed-f284de120f94/spirited-away"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les tags magie et esprits ne décrivent pas l’inflexion de cette séquence."
+        }
+      ]
+    },
+    {
+      "tmdbId": 120,
+      "titre": "Le Seigneur des anneaux : La Communauté de l’anneau",
+      "annee": 2001,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Différence de taille par perspective forcée",
+          "justification": "Des écarts de distance à la caméra font paraître les hobbits plus petits que Gandalf dans des plans partagés.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "American Cinematographer, entretien avec Peter Jackson",
+            "url": "https://theasc.com/article/peter-jackson-lord-of-the-rings-interview/"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "La fiche cite les hobbits mais pas ce traitement des échelles."
+        }
+      ]
+    },
+    {
+      "tmdbId": 45318,
+      "titre": "L’Île aux fleurs",
+      "annee": 1989,
+      "annotations": [
+        {
+          "dimension": "narration",
+          "valeur": "Chaîne argumentative en voix off",
+          "justification": "Le trajet d’une tomate devient un raisonnement narré qui relie des définitions successives à une critique sociale.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Casa de Cinema de Porto Alegre, fiche et texte du film",
+            "url": "https://arquivo.casacinepoa.com.br/os-filmes/produ%C3%A7%C3%A3o/curtas/ilha-das-flores.html"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Le parcours figure dans le synopsis, sans rendre compte du chaînage des définitions."
+        }
+      ]
+    },
+    {
+      "tmdbId": 135318,
+      "titre": "Emak-Bakia",
+      "annee": 1926,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Rayogrammes et surimpressions",
+          "justification": "Man Ray combine des images obtenues sans caméra avec des prises de vues et des surimpressions.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "BFI, section Emak-Bakia",
+            "url": "https://www.bfi.org.uk/lists/10-great-french-avant-garde-films-1920s"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Le synopsis décrit un ciné-poème mais ne précise pas ces procédés.",
+          "corroboration": {
+            "nom": "Centre Pompidou, notice de collection",
+            "url": "https://www.centrepompidou.fr/fr/ressources/oeuvre/cr4XLj",
+            "constat": "La notice attribue à cette œuvre les rayogrammes et les surimpressions."
+          }
+        }
+      ]
+    },
+    {
+      "tmdbId": 185,
+      "titre": "Orange mécanique",
+      "annee": 1971,
+      "annotations": [
+        {
+          "dimension": "mise_en_scene",
+          "valeur": "Contrepoint musical entre élégance et violence",
+          "justification": "La bande originale de Wendy Carlos transpose notamment Beethoven au synthétiseur et fait contraster cette musique avec la violence.",
+          "etat": "vérifié",
+          "confiance": "élevée",
+          "source": {
+            "nom": "Criterion, The Evolution of Synth Soundtracks",
+            "url": "https://www.criterion.com/current/posts/8515-the-evolution-of-synth-soundtracks"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Les tags couvrent la violence et la satire sans décrire ce contrepoint sonore."
+        }
+      ]
+    },
+    {
+      "tmdbId": 49084,
+      "titre": "Steak",
+      "annee": 2007,
+      "annotations": [
+        {
+          "dimension": "humour",
+          "valeur": "Comédie froide aux gags espacés",
+          "justification": "Dupieux décrit de longues plages sans gag et une tension tragique qui accompagne le comique.",
+          "etat": "vérifié",
+          "confiance": "moyenne",
+          "source": {
+            "nom": "Entretien Chaos avec Quentin Dupieux, publié sur le site du cinéaste",
+            "url": "https://www.quentin-dupieux.com/steak-film-2007---quentin-dupieux-filmographie---synopsis-dossier-de-presse-extrait-entretien-interview---screaming-matter"
+          },
+          "nouveaute": "nouveau",
+          "comparaisonLocale": "Le futur proche et les codes de bande figurent en fiche. Le rythme comique n’y est pas décrit."
+        }
+      ]
+    }
+  ]
+}
