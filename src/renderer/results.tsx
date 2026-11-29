@@ -97,14 +97,14 @@ function RecommendationCard({ film, actions, image, editorialReason }: {
   </article>;
 }
 
-export function Results({ category, comedyEditorial, headingRef, result, posters, selectionNumber, loading, ready, error, repeat, filmActions }: {
-  category?: SelectionMode; comedyEditorial?: true;
+export function Results({ category, discoveryAi, headingRef, result, posters, selectionNumber, loading, ready, error, repeat, filmActions }: {
+  category?: SelectionMode; discoveryAi?: true;
   headingRef?: Ref<HTMLHeadingElement>; result?: Recommendation; posters?: Record<number, string>; selectionNumber?: number; loading: boolean; ready: boolean; error: string; repeat: (allowRecent: boolean) => void;
   filmActions: (film: Recommendation["films"][number], loading: boolean) => ReactNode;
 }) {
   const exploration = category === "exploration";
-  const editorial = category === "editorial" || comedyEditorial === true;
-  const heading = comedyEditorial ? "Comédie · Découverte IA" : editorial ? "Découverte éditoriale assistée par IA"
+  const editorial = category === "editorial" || discoveryAi === true;
+  const heading = discoveryAi && category ? `${selectionModes[category]} · Découverte IA` : editorial ? "Découverte éditoriale assistée par IA"
     : exploration ? "Votre exploration à l’affiche" : "Votre sélection à l’affiche";
   return <section className="results" aria-labelledby="results-heading">
     <header className="results-header">
@@ -144,7 +144,7 @@ export function Results({ category, comedyEditorial, headingRef, result, posters
         </ol>}
       </div>}
       {result.status !== "empty" && <div className="actions">
-        <button className="button" type="button" disabled={loading || !ready || (exploration && result.status !== "ready")} onClick={() => repeat(false)}>{exploration ? "Explorer encore" : comedyEditorial ? "Autres propositions IA" : "Autres propositions"}</button>
+        <button className="button" type="button" disabled={loading || !ready || (exploration && result.status !== "ready")} onClick={() => repeat(false)}>{exploration ? "Explorer encore" : discoveryAi ? "Autres propositions IA" : "Autres propositions"}</button>
         {!exploration && !editorial && result.status === "exhausted" && <button className="button button-quiet" type="button" disabled={loading || !ready}
           onClick={() => repeat(true)}>Revoir des propositions récentes</button>}
       </div>}

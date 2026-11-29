@@ -11,6 +11,10 @@ export const selectionCategories = {
   thriller: "Thriller", drama: "Drame", horror: "Horreur", scifi: "SF / Fantastique",
 } as const;
 export type SelectionCategory = keyof typeof selectionCategories;
+export function isClassicSelection(category: string | undefined): category is SelectionCategory {
+  return category !== undefined && Object.hasOwn(selectionCategories, category);
+}
+
 export const selectionModes = { ...selectionCategories, exploration: "Exploration", editorial: "Découverte éditoriale" } as const;
 export type SelectionMode = keyof typeof selectionModes;
 
@@ -26,16 +30,19 @@ export const legacyCriteriaSchema = z.strictObject({
 });
 export const criteriaSchema = legacyCriteriaSchema.extend({
   selectionCategory: z.enum(Object.keys(selectionModes) as SelectionMode[]).optional(),
-  comedyEditorial: z.literal(true).optional(),
+  discoveryAi: z.literal(true).optional(),
+  comedyEditorial: z.literal(true).optional(), // PR54 sessions
 }).refine(({ mood, selectionCategory }) => !selectionCategory || mood === "surprise", {
   path: ["mood"], message: "Une catégorie de Sélection utilise le classement personnalisé sans bonus d’ambiance.",
 }).refine(({ selectionCategory, comedyEditorial }) => !comedyEditorial || selectionCategory === "comedy", {
-  path: ["comedyEditorial"], message: "Ce pilote est réservé à la catégorie Comédie.",
-});
+  path: ["comedyEditorial"], message: "Le format historique est réservé à Comédie.",
+}).refine(({ selectionCategory, discoveryAi }) => !discoveryAi || isClassicSelection(selectionCategory), {
+  path: ["discoveryAi"], message: "Cette option est réservée aux catégories classiques.",
+}).transform(({ comedyEditorial, ...criteria }) => comedyEditorial ? { ...criteria, discoveryAi: true as const } : criteria);
 export type Criteria = z.infer<typeof criteriaSchema>;
 
-export function usesEditorialSelection(criteria: Pick<Criteria, "selectionCategory" | "comedyEditorial">) {
-  return criteria.selectionCategory === "editorial" || (criteria.selectionCategory === "comedy" && criteria.comedyEditorial === true);
+export function usesEditorialSelection(criteria: Pick<Criteria, "selectionCategory" | "discoveryAi">) {
+  return criteria.selectionCategory === "editorial" || (isClassicSelection(criteria.selectionCategory) && criteria.discoveryAi === true);
 }
 
 export const tmdbReputationSchema = z.object({

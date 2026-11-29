@@ -3,16 +3,18 @@ import { cacheFilm, readCatalogue, readHistory, readSelectionExposure, resolveTm
 import type { CinemaDatabase, CinemaTransaction } from "../db/client";
 import { blockedFranchises, movies, movieTitles } from "../db/schema";
 import { franchiseExclusions } from "../db/franchises";
-import { signalValue } from "../domain/affinity";
+import { affinityDetails, buildAffinity, catalogueFrequency, signalValue } from "../domain/affinity";
 import { discoveryLabel } from "../domain/discovery-labels";
 import { hasExplorationDetails } from "../domain/exploration";
 import { filmFranchise } from "../domain/franchises";
 import { normalizeTitle } from "../domain/ratings";
-import { eligible, type Film, type Signal } from "../domain/recommendation";
+import { eligible, reputationContribution, tonightAffinityModel, type Film, type Signal } from "../domain/recommendation";
+import { categoryEvidence, exposureRanks, productionEditorialPolicy } from "../domain/selection-category";
 import { AmbiguousMovie } from "../import/profile";
 import { decadeOf, type TonightPreferences } from "../domain/tonight-preferences";
 import { editorialGenerationLimit, editorialSuggestionSchema } from "../shared/editorial";
-import { recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
+import { isClassicSelection, recentSelectionLimit, selectionSize, type Criteria, type Recommendation } from "../shared/recommendation";
+import { editorialCategories } from "./editorial-categories";
 import { matchesEditorialExclusion } from "./editorial-profile";
 import { EditorialError, EditorialResponseError, type EditorialProvider } from "./editorial-provider";
 import { TmdbError, type TmdbClient, type TmdbFilm } from "./tmdb";
@@ -108,6 +110,7 @@ const failureLabels = {
   provider_refusal: "réponse refusée par le fournisseur", invalid_format: "format inattendu",
   empty: "liste vide", duplicate: "doublon", ambiguous: "identité ambiguë", unmatched: "film non confirmé par TMDB",
   no_longer_eligible: "film exclu ou incompatible", period: "limite de période dépassée",
+  category_evidence: "preuves éditoriales insuffisantes pour la catégorie",
   supplement_unavailable: "complément indisponible",
   profile_exclusion: "film vu ou refusé dans le profil éditorial",
   known_exclusion: "identité déjà exclue dans le catalogue",
@@ -119,8 +122,10 @@ type Failure = keyof typeof failureLabels;
 export async function editorialSelection(db: CinemaDatabase, criteria: Criteria, now: Date,
   preferences: TonightPreferences, getProvider: () => Promise<EditorialProvider>,
   getClient: () => Promise<TmdbClient | undefined>, cancellation?: AbortSignal) {
-  const comedy = criteria.selectionCategory === "comedy" ? criteria.comedyEditorial : undefined;
-  const period = comedy ? { fromYear: 1980, maxExceptions: 2 } : preferences.period;
+  const category = criteria.discoveryAi && isClassicSelection(criteria.selectionCategory) ? criteria.selectionCategory : undefined;
+  const categoryPeriod = category ? editorialCategories[category].period : undefined;
+  const period = categoryPeriod === undefined ? preferences.period : categoryPeriod;
+  const referenceDate = now.toISOString().slice(0, 10);
   const client = await getClient().catch((error: unknown) => {
     if (error instanceof TmdbError) throw new EditorialError("Configure un jeton TMDB valide pour la Découverte éditoriale.");
     throw error;
@@ -151,7 +156,7 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     calls++;
     let raw: unknown;
     try {
-      raw = await provider(JSON.stringify(request), calls === 2 && !supplement, comedy);
+      raw = await provider(JSON.stringify(request), calls === 2 && !supplement, category);
     } catch (error) {
       if (error instanceof EditorialResponseError) {
         reject(error.category);
@@ -210,7 +215,7 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
   function report(accepted: number) {
     if (process.env.AFTER_DARK_EDITORIAL_DIAGNOSTIC === "1") {
       console.info("Diagnostic éditorial", JSON.stringify({
-        ...(comedy ? { category: "comedy" } : {}),
+        ...(category ? { category } : {}),
         editorialProfileLoaded: editorialProfile !== undefined, calls, received, matched: verified.length, accepted, rejected: received - accepted, failures,
       }));
     }
@@ -229,6 +234,12 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
     const blocked = await franchiseExclusions(tx, state.movies);
     const keys = new Set((await tx.select({ key: blockedFranchises.key }).from(blockedFranchises)).map(({ key }) => key));
     const known = new Map(state.catalogue.map((film) => [film.id, film]));
+    const policy = { excludedIds: blocked, referenceDate };
+    const gems = category === "gems" ? {
+      catalogue: state.catalogue.filter((film) => eligible(film, criteria, policy)),
+      traits: buildAffinity(state.signals, undefined, true),
+      frequency: catalogueFrequency(state.catalogue),
+    } : undefined;
     // A direct TMDB hit may point to a second local row. Also check exact titles
     // and TMDB aliases against excluded identities, without merging either row.
     const excluded = new Map<string, Set<number | null>>();
@@ -267,10 +278,24 @@ export async function editorialSelection(db: CinemaDatabase, criteria: Criteria,
       const franchise = filmFranchise({ tmdbId: film.tmdbId, metadata: { tmdb: { source: "TMDB", data: film.metadata } } });
       const candidate: Film = { ...existing, id: local?.id ?? 0, title: film.title, year: film.year ?? null, metadata: film.metadata };
       if ((local && (!existing || recent.has(local.id))) || (franchise && keys.has(franchise.key)) ||
-        !eligible(candidate, criteria, { excludedIds: blocked, referenceDate: now.toISOString().slice(0, 10) }) ||
+        !eligible(candidate, criteria, policy) ||
         !hasExplorationDetails(candidate)) {
         record("no_longer_eligible");
         continue;
+      }
+      if (category === "classics" || gems) {
+        // Compare each verified film against the same local reference. Replace its cached
+        // version if present so neither stale popularity nor other proposals change its rank.
+        const lessExposedThan = gems && exposureRanks([
+          ...gems.catalogue.filter(({ id }) => id !== candidate.id), candidate,
+        ]).get(candidate.id);
+        const affinity = gems ? affinityDetails(candidate, gems.traits, tonightAffinityModel, gems.frequency).score : 0;
+        const evidence = categoryEvidence(category, candidate, referenceDate,
+          reputationContribution(candidate.metadata.reputation), affinity, lessExposedThan, productionEditorialPolicy);
+        if (!evidence.accepted) {
+          record("category_evidence");
+          continue;
+        }
       }
       if (local && used.has(local.id)) { record("duplicate"); continue; }
       if (local) used.add(local.id);

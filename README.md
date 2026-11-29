@@ -124,11 +124,15 @@ Le mode utilise [GPT‑4o mini](https://developers.openai.com/api/docs/models/gp
 
 Pour diagnostiquer temporairement un échec, lancez `AFTER_DARK_EDITORIAL_DIAGNOSTIC=1 npm start` depuis le terminal. Après une sélection, `editorialProfileLoaded: true` confirme le chargement du profil et son inclusion dans le contexte des appels effectués. Le compteur `profile_exclusion`, s’il apparaît, indique combien de candidats vérifiés ont été écartés par les listes locales. Le diagnostic indique aussi les propositions reçues, acceptées et refusées. La clé, le profil et le texte des réponses restent hors de ce journal. Relancez sans cette variable pour désactiver le diagnostic.
 
-#### Pilote Découverte IA pour Comédie
+#### Découverte IA dans une catégorie
 
-Dans **Sélection → Comédie**, cochez **Découverte IA (expérimental)** avant de lancer la recherche. Décochez l’option pour revenir à Comédie classique. Le choix est désactivé au démarrage et ne s’applique qu’à Comédie. Les mêmes clés OpenAI et TMDB, le même profil JSON facultatif et les mêmes règles de confidentialité et de diagnostic s’appliquent. Le diagnostic du pilote indique `category: "comedy"`.
+Dans **Sélection**, choisissez l’une des huit catégories classiques, cochez **Découverte IA (expérimental)**, puis lancez la recherche. Décochez l’option pour revenir au moteur classique. Le choix est désactivé au démarrage. Les mêmes clés OpenAI et TMDB, le même profil JSON facultatif et les mêmes règles de confidentialité s’appliquent. Le diagnostic indique le code de la catégorie utilisée.
 
-Les propositions peuvent venir de l’extérieur du catalogue. TMDB doit confirmer l’identité et le genre Comédie. Les hybrides restent admissibles et le modèle est invité à varier les formes d’humour, les pays et les décennies. La sélection accepte au plus deux films antérieurs à 1980. Les films vus, refusés ou récemment proposés restent écartés. Le budget existant autorise un seul complément ou une réparation, soit deux appels OpenAI maximum par séance. La sélection peut contenir moins de dix films après vérification.
+La génération est ouverte aux films absents du catalogue. Les cinq catégories de genre appliquent les contrôles locaux habituels, dont les règles Horreur et Thriller. Cultes applique les seuils existants d’ancienneté, de réputation et de volume de votes. Pépites garde les seuils de réputation, d’affinité et d’exposition. La popularité de chaque candidat vérifié est comparée à celle du vivier local admissible renseigné, sans compter ses autres propositions de la séance. Une fiche sans popularité vérifiée ou un vivier de référence trop pauvre peut donc laisser peu de résultats.
+
+Comédie conserve le maximum de deux films antérieurs à 1980. Cultes accepte les films de répertoire anciens qui passent ses seuils. Les autres catégories reprennent la politique d’ancienneté de Découverte éditoriale. Le budget reste de deux appels OpenAI au maximum par séance, avec un seul complément ou une réparation. Les exclusions, l’identité TMDB et les critères de la catégorie peuvent limiter la sélection à moins de dix films.
+
+Les séances Comédie IA de la PR54 restent dans l’historique commun. Leur ancien champ est compris à la lecture des critères. Les nouvelles séances enregistrent le champ générique.
 
 ### Enrichissement du profil
 

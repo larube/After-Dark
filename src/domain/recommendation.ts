@@ -81,7 +81,7 @@ export function eligible(film: Film, criteria: Criteria, policy: CandidatePolicy
 }
 
 // Shrink the community average towards a neutral 6.5, using 50 prior votes.
-function reputationContribution(reputation: Metadata["reputation"]) {
+export function reputationContribution(reputation: Metadata["reputation"]) {
   if (!reputation || reputation.count === 0) return 0;
   const adjusted = (reputation.average - 6.5) * (reputation.count / (reputation.count + reputationPriorVotes));
   return Math.max(-3, Math.min(3, 1.5 * adjusted));

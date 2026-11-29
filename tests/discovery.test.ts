@@ -643,6 +643,63 @@ describe("Découverte éditoriale ouverte", () => {
   const run = (client: TmdbClient, provider: EditorialProvider) =>
     findTonight(database.db, filters, async () => client, now, true, undefined, undefined, false, async () => provider);
 
+  const categoryCases = [
+    { category: "personal", genres: ["Aventure"], expected: [1, 2] },
+    { category: "classics", genres: ["Aventure"], expected: [1] },
+    { category: "gems", genres: ["Aventure"], expected: [1] },
+    { category: "horror", genres: ["Horreur", "Animation"], expected: [1] },
+    { category: "thriller", genres: ["Crime"], expected: [1] },
+    { category: "drama", genres: ["Drame"], expected: [1] },
+    { category: "comedy", genres: ["Comédie", "Crime"], expected: [1] },
+    { category: "scifi", genres: ["Fantastique"], expected: [1] },
+  ] as const;
+
+  it.each(categoryCases)("applique le parcours et les critères de $category", async ({ category, genres, expected }) => {
+    const { db } = database;
+    const credit = { directors: ["Camille Martin"], keywords: ["theatre", "identity", "deception"] };
+    if (category === "gems") {
+      await importProfile(db, { version: 1, entries: Array.from({ length: 4 }, (_, n) => ({
+        movie: { canonicalId: `taste-${n}`, displayTitle: `Référence ${n}`, year: 2000 + n, metadata: credit },
+        evaluations: [{ kind: "historical_score" as const, score: "10", source: "test", sourceId: `score-${n}` }],
+      })) });
+      for (const n of [20, 21, 22]) {
+        await cacheFilm(db, verified(n, { popularity: n, directors: ["Autre réalisation"] }));
+      }
+    }
+    const provider = vi.fn<EditorialProvider>(async () => ({
+      suggestions: [guess(1), guess(2), guess(3), guess(4)]
+        .map((suggestion, n) => category === "classics" ? { ...suggestion, year: [1950, 2010, 2024, 2010][n] } : suggestion)
+        .slice(0, category === "gems" || category === "classics" ? 4 : 2),
+    }));
+    const getProvider = vi.fn(async () => provider);
+    const input = criteriaSchema.parse({ ...filters, selectionCategory: category });
+    await findTonight(db, input, async () => undefined, now, false, undefined, undefined, false, getProvider);
+    expect(getProvider).not.toHaveBeenCalled();
+
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title, year) => {
+      const n = Number(title.split(" ")[1]);
+      const film = verified(n, {
+        ...(category === "gems" && n !== 4 ? credit : {}),
+        genres: n === 1 ? [...genres] : category === "horror" ? ["Horreur", "Animation", "Familial"] : ["Aventure"],
+        ...(category === "thriller" && n === 1 ? { keywords: ["psychological thriller"] } : {}),
+        ...(category === "horror" && n === 2 ? { keywords: ["cartoon"] } : {}),
+        popularity: n === 3 ? 100 : 2,
+        reputation: { source: "TMDB", average: 8.5, count: n === 2 ? 12 : 500 },
+      });
+      film.year = year;
+      film.releaseYears = [year];
+      if (category === "classics" && n === 4) film.metadata.reputation = { source: "TMDB", average: 7, count: 500 };
+      return { status: "matched", film };
+    });
+    const result = await findTonight(db, { ...input, discoveryAi: true }, async () => client, now, false, undefined, undefined, false, getProvider);
+    expect(result.films.map(({ title }) => title)).toEqual(expected.map((n) => `Chronique vérifiée ${n}`));
+    expect(getProvider).toHaveBeenCalledTimes(1);
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(provider.mock.calls.every(([, , received]) => received === category)).toBe(true);
+    expect(match).toHaveBeenCalledTimes(category === "classics" || category === "gems" ? 4 : 2);
+  });
+
   it("ouvre Comédie à de nouveaux films vérifiés et garde les exclusions avec deux vagues au maximum", async () => {
     const { db } = database;
     await importProfile(db, { version: 1, entries: [
@@ -660,7 +717,15 @@ describe("Découverte éditoriale ouverte", () => {
       observedRecommendationFeedback: { pr49: { non: ["Chronique vérifiée 5 (2010)"] } },
     }));
 
-    const comedy = criteriaSchema.parse({ ...filters, selectionCategory: "comedy", comedyEditorial: true });
+    const { id: legacyId } = await db.insert(moodSessions).values({
+      date: now.toISOString(),
+      criteria: { atmosphere: "surprise", surpriseMe: true, constraints: [], selectionCategory: "comedy", comedyEditorial: true,
+        preferredCountries: [], requiredCountries: ["FR"], preferredLanguages: [], requiredLanguages: ["fr"] },
+    }).returning({ id: moodSessions.id }).get();
+    const legacy = (await db.select().from(moodSessions)).find(({ id }) => id === legacyId)!.criteria;
+    const comedy = criteriaSchema.parse({ ...filters, selectionCategory: legacy.selectionCategory, comedyEditorial: legacy.comedyEditorial });
+    expect(comedy).toMatchObject({ selectionCategory: "comedy", discoveryAi: true });
+    expect(comedy).not.toHaveProperty("comedyEditorial");
     const client = new TmdbClient("test");
     const match = vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title, year) => {
       const n = Number(title.split(" ")[1]);
@@ -681,7 +746,7 @@ describe("Découverte éditoriale ouverte", () => {
       expect(messages[0].content).toContain("l’humour doit être une composante réelle");
       expect(messages[1].content).not.toContain("Chronique vérifiée 5");
       expect(JSON.parse(messages[1].content)).toMatchObject({
-        criteria: { selectionCategory: "comedy", comedyEditorial: true },
+        criteria: { selectionCategory: "comedy", discoveryAi: true },
         editorialProfile: { tasteNuances: [{ statement: "Humour de personnages" }] },
         period: { fromYear: 1980, maxExceptions: 2 },
       });
@@ -699,7 +764,9 @@ describe("Découverte éditoriale ouverte", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(match).toHaveBeenCalledTimes(11);
     expect((await readCatalogue(db)).movies.map(({ tmdbId }) => tmdbId)).toEqual([null, null, 800003, 800008, 800009]);
-    expect((await db.select().from(moodSessions))[0].criteria).toMatchObject({ selectionCategory: "comedy", comedyEditorial: true });
+    const sessions = await db.select().from(moodSessions);
+    expect(sessions.find(({ id }) => id === legacyId)?.criteria).toEqual(legacy);
+    expect(sessions.find(({ id }) => id !== legacyId)?.criteria).toMatchObject({ selectionCategory: "comedy", discoveryAi: true });
     expect(await db.select().from(recommendationHistory)).toHaveLength(3);
     fetcher.mockClear();
     expect((await select()).films.map(({ title }) => title)).toEqual(["Chronique vérifiée 10"]);
