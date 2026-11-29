@@ -4,18 +4,21 @@ import { createServer } from "vite";
 
 try {
   const { values } = parseArgs({ options: {
-    sqlite: { type: "string" }, output: { type: "string" }, date: { type: "string" }, criteria: { type: "string" }, renewal: { type: "boolean" }, composition: { type: "boolean" }, "acquisition-report": { type: "string" }, editorial: { type: "boolean" }, "editorial-production": { type: "boolean" }, "genre-editorial": { type: "boolean" },
+    sqlite: { type: "string" }, output: { type: "string" }, date: { type: "string" }, criteria: { type: "string" }, "editorial-feasibility": { type: "boolean" }, renewal: { type: "boolean" }, composition: { type: "boolean" }, "acquisition-report": { type: "string" }, editorial: { type: "boolean" }, "editorial-production": { type: "boolean" }, "genre-editorial": { type: "boolean" },
   } });
   if (!values.sqlite || !values.output || !values.date) {
-    throw Error("Usage : npm run diagnose:selection -- --sqlite <base> --output <dossier privé> --date <AAAA-MM-JJ> [--criteria <json>] [--renewal | --editorial | --editorial-production | --genre-editorial | --composition [--acquisition-report <json>]]");
+    throw Error("Usage : npm run diagnose:selection -- --sqlite <base> --output <dossier privé> --date <AAAA-MM-JJ> [--criteria <json>] [--editorial-feasibility | --renewal | --editorial | --editorial-production | --genre-editorial | --composition [--acquisition-report <json>]]");
   }
-  if ([values.renewal, values.composition, values.editorial, values["editorial-production"], values["genre-editorial"]].filter(Boolean).length > 1) throw Error("Choisissez un seul mode éditorial.");
+  if ([values["editorial-feasibility"], values.renewal, values.composition, values.editorial, values["editorial-production"], values["genre-editorial"]].filter(Boolean).length > 1) throw Error("Choisissez un seul mode éditorial.");
   const server = await createServer({ configFile: false, logLevel: "error",
     server: { middlewareMode: true, watch: null, hmr: false, ws: false } });
   try {
 
     const criteria = values.criteria ? JSON.parse(await readFile(values.criteria, "utf8")) : undefined;
-    if (values.renewal) {
+    if (values["editorial-feasibility"]) {
+      const { writeEditorialFeasibility } = await server.ssrLoadModule("/src/diagnostics/editorial-feasibility.ts");
+      await writeEditorialFeasibility({ ...values, criteria });
+    } else if (values.renewal) {
       const { writeRenewalAudit } = await server.ssrLoadModule("/src/diagnostics/renewal.ts");
       await writeRenewalAudit({ ...values, criteria });
     } else if (values.composition) {
