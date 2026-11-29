@@ -16,7 +16,7 @@ import { compareTonightAffinity } from "../src/diagnostics/tonight-affinity";
 import { writeTonightDiagnostic, type TonightDiagnostic } from "../src/diagnostics/tonight";
 import { readHorrorAcquisition, saveHorrorAcquisition } from "../src/main/horror-acquisition";
 import { findTonight } from "../src/main/recommend";
-import { discoveryQueries, TmdbClient, type TmdbFilm } from "../src/main/tmdb";
+import { discoveryQueries, TmdbClient, TmdbError, type TmdbFilm } from "../src/main/tmdb";
 import { criteriaSchema, metadataSchema, recommendationSchema, selectionCategories, type SelectionCategory } from "../src/shared/recommendation";
 
 const criteria = criteriaSchema.parse({
@@ -528,90 +528,166 @@ describe("intégration TMDB et SQLite", () => {
   });
 });
 
-describe("Découverte éditoriale", () => {
-  const editorialCriteria = criteriaSchema.parse({
+describe("Découverte éditoriale ouverte", () => {
+  const filters = criteriaSchema.parse({
     ...criteria, mood: "surprise", selectionCategory: "editorial",
     requiredCountries: ["FR"], requiredLanguages: ["fr"], maxMinutes: 120,
   });
-  const evidence = "Une enquêtrice remonte la piste d’un dossier oublié";
-  const suggestion = (id: number, excerpt = evidence) => ({
-    id, angle: "premise", evidence: excerpt, referenceId: null, referenceEvidence: null, uncertainty: "none",
+  const genreReason = { referenceId: 1, kind: "genre", trait: "Thriller" };
+  const guess = (n: number, director: string | null = "Camille Martin") => ({
+    originalTitle: `Chronique ${n}`, year: 2010, director, reason: genreReason,
   });
-  const baseId = 800_000;
-  async function populate() {
+  const verified = (n: number, patch: Partial<TmdbFilm["metadata"]> = {}): TmdbFilm => ({
+    tmdbId: 800_000 + n, title: `Chronique vérifiée ${n}`, originalTitle: `Chronique ${n}`,
+    year: 2010, releaseYears: [2010], fetchedAt: now.toISOString(), aliases: [],
+    metadata: metadataSchema.parse({
+      genres: ["Thriller"], directors: ["Camille Martin"], countries: ["FR"], language: "fr",
+      synopsis: "Une enquête relie deux affaires classées.", minutes: 115, ...patch,
+    }),
+  });
+  const run = (client: TmdbClient, provider: () => Promise<unknown>) =>
+    findTonight(database.db, filters, async () => client, now, true, undefined, undefined, false, async () => provider);
+
+  it("découvre par recherche et détails TMDB, et affiche un film absent de SQLite", async () => {
     const { db } = database;
-    const metadata = metadataSchema.parse({
-      genres: ["Thriller"], directors: ["Camille Martin"], keywords: ["investigation"],
-      countries: ["FR"], language: "fr", minutes: 104, synopsis: evidence + ". La nuit vient de tomber.",
-      reputation: { source: "TMDB", average: 9, count: 500 },
+    await importProfile(db, { version: 1, entries: [{
+      movie: { canonicalId: "taste", displayTitle: "Référence", year: 2012, metadata: { genres: ["Thriller"] } },
+      evaluations: [{ kind: "historical_score", score: "9", source: "notes", sourceId: "private-score" }],
+    }] });
+    const fetcher = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+      expect(input).toBeInstanceOf(URL);
+      const url = input as URL;
+      if (url.pathname.endsWith("/search/movie")) {
+        expect(url.searchParams.get("query")).toBe("Chronique 1");
+        expect(url.searchParams.get("primary_release_year")).toBe("2010");
+        return Response.json({ results: [{ id: 800001, title: "Chronique vérifiée 1", original_title: "Chronique 1", release_date: "2010-08-10" }] });
+      }
+      expect(url.pathname).toBe("/3/movie/800001");
+      return Response.json({
+        id: 800001, title: "Chronique vérifiée 1", original_title: "Chronique 1", release_date: "2010-08-10",
+        runtime: 110, original_language: "fr", production_countries: [{ iso_3166_1: "FR" }],
+        genres: [{ name: "Thriller" }], credits: { crew: [{ name: "Camille Martin", job: "Director" }] },
+        overview: "Une enquête relie deux affaires classées.",
+      });
     });
-    await importProfile(db, { version: 1, entries: Array.from({ length: 18 }, (_, index) => ({
-      movie: { canonicalId: `editorial:${index}`, displayTitle: `Chronique ${index}`, year: 2000 + index,
-        ...(index === 6 ? {} : { tmdbId: index === 2 ? 940721 : baseId + index }),
-        metadata: { ...metadata, ...(index === 3 ? { countries: ["US"] } : {}), ...(index === 4 ? { language: "en" } : {}),
-          ...(index === 5 ? { minutes: 140 } : {}), ...(index === 7 ? { synopsis: "" } : {}) } },
-      status: index === 0 ? "seen" : "unseen",
+    const provider = vi.fn(async (context: string) => {
+      expect(JSON.parse(context)).toMatchObject({ profile: { appreciated: [{ id: 1, title: "Référence" }] } });
+      expect(JSON.parse(context)).not.toHaveProperty("candidates");
+      expect(context).not.toContain("private-score");
+      return { suggestions: [guess(1)] };
+    });
+    const client = new TmdbClient("test", fetcher);
+    expect((await readCatalogue(db)).movies.map(({ tmdbId }) => tmdbId)).toEqual([null]);
+    const result = recommendationSchema.parse(await findTonight(db, filters, async () => client, now,
+      false, undefined, undefined, false, async () => provider));
+    expect(result.films).toHaveLength(1);
+    expect(result.films[0]).toMatchObject({
+      title: "Chronique vérifiée 1", reasons: [expect.stringContaining("Si tu as aimé Référence")],
+    });
+    expect((await readCatalogue(db)).movies.map(({ tmdbId }) => tmdbId)).toEqual([null, 800001]);
+    expect((await db.select().from(recommendationHistory)).map(({ movieId }) => movieId)).toEqual([result.films[0].id]);
+    expect((await db.select().from(moodSessions))[0].criteria.selectionCategory).toBe("editorial");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuse une identité ambiguë et un crédit de réalisation incorrect", async () => {
+    const match = (id: number) => ({ id, title: "Chronique 1", release_date: "2010-01-01" });
+    const ambiguous = vi.fn(async () => Response.json({ results: [match(800001), match(800002)] }));
+    expect(await new TmdbClient("test", ambiguous).matchEditorialFilm("Chronique 1", 2010, null, () => false))
+      .toEqual({ status: "ambiguous" });
+    expect(ambiguous).toHaveBeenCalledTimes(1);
+    const wrongDirector = vi.fn(async (input: Parameters<typeof fetch>[0]) => (input as URL).pathname.endsWith("/search/movie")
+      ? Response.json({ results: [match(800001)] })
+      : Response.json({ ...match(800001), credits: { crew: [{ name: "Autre personne", job: "Director" }] } }));
+    expect(await new TmdbClient("test", wrongDirector).matchEditorialFilm("Chronique 1", 2010, "Camille Martin", () => false))
+      .toEqual({ status: "unmatched" });
+    expect(wrongDirector).toHaveBeenCalledTimes(2);
+  });
+
+  it("vérifie un titre alternatif attesté par les détails sans accepter un résultat approximatif", async () => {
+    const fetcher = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
+      const row = { id: 800001, title: "Chronique", original_title: "Chronique", release_date: "2010-01-01" };
+      return (input as URL).pathname.endsWith("/search/movie")
+        ? Response.json({ results: [row] })
+        : Response.json({ ...row, alternative_titles: { titles: [{ title: "Titre alternatif" }] } });
+    });
+    const client = new TmdbClient("test", fetcher);
+    expect(await client.matchEditorialFilm("Titre alternatif", 2010, null, () => false)).toMatchObject({ status: "matched" });
+    expect(await client.matchEditorialFilm("Titre approximatif", 2010, null, () => false)).toEqual({ status: "unmatched" });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
+  it("respecte les exclusions après rapprochement des alias et ne conserve que les films présentés", async () => {
+    const { db } = database;
+    await importProfile(db, { version: 1, entries: [1, 2, 3].map((n) => ({
+      movie: { canonicalId: `local-${n}`, displayTitle: `Ancien titre ${n}`, year: 2010 },
+      status: n === 1 ? "seen" : "unseen",
     })) });
     const { movies } = await readCatalogue(db);
-    await saveFeedback(db, { action: "intention", movieId: movies.find(({ tmdbId }) => tmdbId === baseId + 1)!.id, intention: "not_interested" });
+    await saveFeedback(db, { action: "intention", movieId: movies[1].id, intention: "not_interested" });
     await setFranchisePreference(db, null, "godzilla", true);
-  }
-
-  it("envoie uniquement les candidats vérifiés, conserve l’ordre et partage la rotation", async () => {
-    await populate();
-    const { db } = database;
-    const tmdb = vi.fn(async () => undefined);
-    const provider = vi.fn(async (context: string) => {
-      const { candidates } = JSON.parse(context) as { candidates: { id: number }[] };
-      expect(candidates.map(({ id }) => id).sort((a, b) => a - b)).toEqual(Array.from({ length: 10 }, (_, i) => baseId + 8 + i));
-      return { suggestions: candidates.sort((a, b) => b.id - a.id).map(({ id }) => suggestion(id)) };
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title) => {
+      const n = Number(title.split(" ")[1]);
+      const film = verified(n, { minutes: n === 4 ? 140 : 115, language: n === 5 ? "en" : "fr", countries: n === 6 ? ["US"] : ["FR"] });
+      if (n <= 3) film.aliases = [`Ancien titre ${n}`];
+      if (n === 7) film.tmdbId = 940721;
+      return { status: "matched", film };
     });
-    const getEditorial = vi.fn(async () => provider);
-    const run = () => findTonight(db, editorialCriteria, tmdb, now, true, undefined, undefined, false, getEditorial);
-    const result = recommendationSchema.parse(await run());
-    expect(result.films.map(({ title }) => title)).toEqual(Array.from({ length: 10 }, (_, i) => `Chronique ${17 - i}`));
-    expect(result.films[0].reasons[0]).toContain(evidence);
-    const history = await db.select().from(recommendationHistory);
-    expect(history.map(({ movieId }) => movieId)).toEqual(result.films.map(({ id }) => id));
-    expect((await db.select().from(moodSessions))[0].criteria.selectionCategory).toBe("editorial");
-    expect(await run()).toMatchObject({ status: "no-match", films: [] });
+    expect((await run(client, async () => ({ suggestions: [guess(3)] }))).films).toHaveLength(1);
+    match.mockClear();
+    const provider = vi.fn(async () => ({ suggestions: [
+      { invalid: true }, ...Array.from({ length: 9 }, (_, i) => guess(i + 1)), guess(8),
+    ] }));
+    const result = await run(client, provider);
+    expect(result.films.map(({ title }) => title)).toEqual(["Chronique vérifiée 8", "Chronique vérifiée 9"]);
+    expect(result.films[0].reasons[0]).toContain("reste à confirmer");
     expect(provider).toHaveBeenCalledTimes(1);
-    expect(tmdb).not.toHaveBeenCalled();
+    expect(match).toHaveBeenCalledTimes(9);
+    expect((await readCatalogue(db)).movies.map(({ tmdbId }) => tmdbId)).toEqual([null, null, 800003, 800008, 800009]);
+    expect(await db.select().from(recommendationHistory)).toHaveLength(3);
+  });
 
+  it("borne les vérifications à 25 propositions et la persistance à dix films", async () => {
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm").mockImplementation(async (title) => ({
+      status: "matched", film: verified(Number(title.split(" ")[1])),
+    }));
+    const result = await run(client, async () => ({
+      suggestions: Array.from({ length: 30 }, (_, i) => guess(i + 1)),
+    }));
+    expect(match).toHaveBeenCalledTimes(25);
+    expect(result.films).toHaveLength(10);
+    expect((await readCatalogue(database.db)).movies).toHaveLength(10);
+  });
+
+  it("arrête les appels TMDB en cas de limite de débit et conserve les films déjà vérifiés", async () => {
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm")
+      .mockResolvedValueOnce({ status: "matched", film: verified(1) })
+      .mockRejectedValueOnce(new TmdbError("limited"));
+    const result = await run(client, async () => ({ suggestions: [guess(1), guess(2), guess(3)] }));
+    expect(match).toHaveBeenCalledTimes(2);
+    expect(result.films.map(({ title }) => title)).toEqual(["Chronique vérifiée 1"]);
+    expect((await readCatalogue(database.db)).movies).toHaveLength(1);
+  });
+
+  it("réessaie un format invalide une fois et signale la liste vide sans lancer TMDB", async () => {
+    const client = new TmdbClient("test");
+    const match = vi.spyOn(client, "matchEditorialFilm");
+    const provider = vi.fn().mockResolvedValueOnce({ suggestions: [{ id: 1 }] }).mockResolvedValueOnce({ suggestions: [] });
+    await expect(run(client, provider)).rejects.toThrow("format inattendu, liste vide");
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(match).not.toHaveBeenCalled();
+    expect(await database.db.select().from(moodSessions)).toEqual([]);
+  });
+
+  it("garde les modes historiques indépendants du fournisseur éditorial", async () => {
+    const getEditorial = vi.fn();
     for (const selectionCategory of ["personal", "exploration"] as const) {
-      await findTonight(db, { ...editorialCriteria, selectionCategory }, tmdb, now, false, undefined, undefined, false, getEditorial);
+      await findTonight(database.db, { ...filters, selectionCategory }, async () => undefined, now,
+        false, undefined, undefined, false, getEditorial);
     }
-    expect(getEditorial).toHaveBeenCalledTimes(1);
-  });
-
-  it("retire les identifiants inventés ou dupliqués, les citations inventées et les films devenus refusés", async () => {
-    await populate();
-    const { db } = database;
-    const { movies } = await readCatalogue(db);
-    const id = movies.find(({ tmdbId }) => tmdbId === baseId + 8)!.id;
-    const invalid = { suggestions: [
-      suggestion(baseId + 8), suggestion(baseId + 9), suggestion(baseId + 9),
-      suggestion(baseId + 10, "Un fait inventé par le modèle"), suggestion(123),
-    ] };
-    const provider = vi.fn(async (_context: string, repair: boolean) => {
-      if (!repair) await saveFeedback(db, { action: "intention", movieId: id, intention: "not_interested" });
-      return invalid;
-    });
-    const result = await findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
-    expect(result.films.map(({ title }) => title)).toEqual(["Chronique 9"]);
-    expect(provider.mock.calls.map(([, repair]) => repair)).toEqual([false, true]);
-    expect(await db.select().from(recommendationHistory)).toHaveLength(1);
-  });
-
-  it("ne persiste rien si le fournisseur est indisponible ou si deux réponses sont invalides", async () => {
-    await populate();
-    const { db } = database;
-    const run = (provider: () => Promise<unknown>) =>
-      findTonight(db, editorialCriteria, async () => undefined, now, false, undefined, undefined, false, async () => provider);
-    await expect(run(async () => { throw new Error("Indisponible"); })).rejects.toThrow("Indisponible");
-    const malformed = vi.fn(async () => ({ suggestions: [{ id: baseId + 8 }] }));
-    await expect(run(malformed)).rejects.toThrow("aucune proposition éditoriale vérifiable");
-    expect(malformed).toHaveBeenCalledTimes(2);
-    expect(await db.select().from(moodSessions)).toEqual([]);
+    expect(getEditorial).not.toHaveBeenCalled();
   });
 });

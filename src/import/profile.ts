@@ -157,10 +157,15 @@ async function storeStatus(db: CinemaTransaction, movieId: number, incoming: Pro
   return true;
 }
 
+export function resolveProfileMovie(db: CinemaTransaction, movie: MovieInput, releaseYears?: readonly number[]) {
+  const titles = [movie.displayTitle, ...(movie.originalTitle ? [movie.originalTitle] : []), ...(movie.aliases ?? [])];
+  return resolveMovie(db, movie, titles, releaseYears);
+}
+
 export async function importEntry(db: CinemaTransaction, entry: ProfileEntry, identity?: { releaseYears: readonly number[]; expectedMovieId?: number }): Promise<Outcome> {
   const { movie } = entry;
   const titles = [...new Set([movie.displayTitle, ...(movie.originalTitle ? [movie.originalTitle] : []), ...(movie.aliases ?? [])])];
-  const existing = await resolveMovie(db, movie, titles, identity?.releaseYears);
+  const existing = await resolveProfileMovie(db, movie, identity?.releaseYears);
   if (identity?.expectedMovieId !== undefined && existing?.id !== identity.expectedMovieId) {
     throw new AmbiguousMovie("Le résultat TMDB ne désigne pas de façon certaine le film à enrichir.");
   }

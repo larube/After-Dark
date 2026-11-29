@@ -212,7 +212,7 @@ void app.whenReady().then(async () => {
         return false;
       });
       const result = await findTonight(db, criteria, () => localTmdb(directory), new Date(), allowRecent, undefined, capture, profileHorror,
-        editorial ? () => localEditorial(directory, cancellation.signal) : undefined);
+        editorial ? () => localEditorial(directory, cancellation.signal) : undefined, cancellation.signal);
       latestSelection = result;
       return { ok: true, data: result };
     } catch (error) {

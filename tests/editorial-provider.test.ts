@@ -29,11 +29,23 @@ describe("fournisseur éditorial", () => {
     expect(url).toBe("https://api.openai.com/v1/chat/completions");
     expect(request).toMatchObject({ redirect: "error", headers: { Authorization: "Bearer cle-de-test" } });
     expect(JSON.parse(String(request.body))).toMatchObject({
-      model: "gpt-4o-mini", store: false, max_completion_tokens: 2200,
+      model: "gpt-4o-mini", store: false, max_completion_tokens: 4500,
       response_format: { type: "json_schema", json_schema: { strict: true, schema: { additionalProperties: false } } },
     });
     controller.abort();
     expect(request.signal?.aborted).toBe(true);
+  });
+
+  it.each([
+    [{ finish_reason: "length", message: { content: '{"suggestions":[' } }, "truncated"],
+    [{ finish_reason: "stop", message: { content: null } }, "missing_json"],
+    [{ finish_reason: "stop", message: { content: "{invalide" } }, "invalid_json"],
+    [{ finish_reason: "stop", message: { refusal: "Refus distant" } }, "provider_refusal"],
+  ])("distingue une réponse inexploitable sans reprendre le contenu distant", async (choice, category) => {
+    vi.stubEnv("AFTER_DARK_OPENAI_API_KEY", "cle-de-test");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices: [choice] })));
+    const provider = await localEditorial(".");
+    await expect(provider("{}", false)).rejects.toMatchObject({ category, message: category });
   });
 
   it("renvoie une erreur de quota sans propager le contenu distant", async () => {

@@ -120,7 +120,7 @@ export function Results({ category, headingRef, result, posters, selectionNumber
         Le vivier inédit ne suffit pas à compléter cette exploration. Films déjà proposés, hors historique récent · {result.exploration.previouslyOffered}.
       </p>}
       {result.status !== "ready" && <div className="empty"><h3>{empty[result.status][0]}</h3>
-        <p>{editorial ? "Aucune proposition éditoriale vérifiable avec le catalogue, les critères et l’historique actuels."
+        <p>{editorial ? "Aucune proposition éditoriale n’a passé la vérification TMDB et les contrôles locaux."
           : exploration && result.status === "exhausted" ? "Tous les films admissibles figurent dans l’historique récent. Modifie les filtres ou reviens après d’autres sélections."
           : exploration && result.status === "no-match" ? "Aucun film assez proche de tes goûts avec les données et les filtres actuels."
           : result.status === "no-match" && category && category !== "personal"
@@ -128,7 +128,7 @@ export function Results({ category, headingRef, result, posters, selectionNumber
       </div>}
       {category && category !== "personal" && result.films.length > 0 && result.films.length < selectionSize &&
         <p className="profile-note">{result.films.length} sur {selectionSize} proposés pour « {selectionModes[category]} »
-          {editorial ? ". Seules les propositions vérifiées du vivier autorisé sont affichées."
+          {editorial ? ". Seules les propositions vérifiées et compatibles avec tes critères sont affichées."
             : exploration ? ". Les autres films ne passent pas le seuil de pertinence ou sont écartés par les critères et l’historique récent."
             : " avec les critères actuels et l’historique récent."}</p>}
       {result.films.length > 0 && <div className="film-list" key={selectionNumber}>

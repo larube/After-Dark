@@ -3,7 +3,7 @@ import { and, count, desc, eq, inArray, like, lt } from "drizzle-orm";
 import type { SelectionExposure } from "../domain/selection-renewal";
 import { normalizeTitle } from "../domain/ratings";
 import { engineVersion, type Film, type Signal } from "../domain/recommendation";
-import { importEntry, AmbiguousMovie } from "../import/profile";
+import { importEntry, AmbiguousMovie, resolveProfileMovie } from "../import/profile";
 import type { TmdbFilm } from "../main/tmdb";
 import { metadataSchema, type Criteria, type Metadata, type Recommendation } from "../shared/recommendation";
 import type { CinemaDatabase, CinemaTransaction } from "./client";
@@ -12,13 +12,21 @@ import { favorites, moodSessions, movieEvaluations, movieFeedback, movieIdentifi
 const decimal = (value: string | null) => value === null ? undefined : Number(value.replace(",", "."));
 const defined = (metadata: Metadata) => Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined));
 
-export async function cacheFilm(db: CinemaDatabase, film: TmdbFilm, expectedMovieId?: number) {
+function tmdbMovieInput(film: TmdbFilm) {
+  return {
+    canonicalId: "tmdb:" + film.tmdbId, tmdbId: film.tmdbId, displayTitle: film.title,
+    originalTitle: film.originalTitle, year: film.year, aliases: film.aliases,
+    externalIds: film.imdbId ? { imdb: film.imdbId } : undefined,
+  };
+}
+
+export function resolveTmdbFilm(db: CinemaTransaction, film: TmdbFilm) {
+  return resolveProfileMovie(db, tmdbMovieInput(film), film.releaseYears);
+}
+
+export async function cacheFilm(db: CinemaDatabase | CinemaTransaction, film: TmdbFilm, expectedMovieId?: number) {
   return db.transaction(async (tx) => {
-    const movie = {
-      canonicalId: "tmdb:" + film.tmdbId, tmdbId: film.tmdbId, displayTitle: film.title,
-      originalTitle: film.originalTitle, year: film.year, aliases: film.aliases,
-      externalIds: film.imdbId ? { imdb: film.imdbId } : undefined,
-    };
+    const movie = tmdbMovieInput(film);
     try {
       await importEntry(tx, { movie }, { releaseYears: film.releaseYears, expectedMovieId });
     } catch (error) {
