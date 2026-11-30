@@ -1,5 +1,6 @@
 import type { Metadata } from "../shared/recommendation";
 import type { Film, Signal } from "./recommendation";
+import { keywordSpecificity } from "./experimental-specificity";
 import { normalizeTitle } from "./ratings";
 
 export function features(metadata: Metadata) {
@@ -18,7 +19,7 @@ export const qualitativeWeights: Readonly<Record<string, number>> = {
 
 export const affinityModels = ["current", "normalized", "rarity", "hybrid"] as const;
 export type AffinityModel = typeof affinityModels[number];
-export type TonightAffinityModel = AffinityModel | "personal";
+export type TonightAffinityModel = AffinityModel | "personal" | "specificity";
 type Trait = { sum: number; count: number; negativeCount?: number };
 
 export function signalValue(signal: Signal, qualitative = qualitativeWeights) {
@@ -67,8 +68,13 @@ export function rarityWeight(total: number, count: number) {
 export function affinityDetails(film: Film, traits: ReturnType<typeof buildAffinity>,
   model: TonightAffinityModel = "current", frequency?: ReturnType<typeof catalogueFrequency>) {
   const available = uniqueFeatures(film.metadata);
+  const personal = model === "personal" || model === "specificity";
+  const directorSupport = model === "specificity" && available.some(({ key, id }) => {
+    const trait = traits.get(id);
+    return key === "director" && !!trait && trait.sum > 0;
+  });
   const familySizes = new Map<string, number>();
-  if (model === "normalized" || model === "hybrid" || model === "personal") {
+  if (model === "normalized" || model === "hybrid" || personal) {
     for (const { key } of available) familySizes.set(key, (familySizes.get(key) ?? 0) + 1);
   }
   const matches = available.flatMap((feature) => {
@@ -77,22 +83,26 @@ export function affinityDetails(film: Film, traits: ReturnType<typeof buildAffin
     const baseContribution = trait.sum / (trait.count + 1) * feature.weight;
     const budget = feature.key === "keyword" ? 3 : 1;
     const familyLoad = Math.max(1, (familySizes.get(feature.key) ?? 0) / budget);
-    const normalization = model === "personal" && feature.key === "keyword" ? 1 / familyLoad : 1 / Math.sqrt(familyLoad);
+    const normalization = personal && feature.key === "keyword" ? 1 / familyLoad : 1 / Math.sqrt(familyLoad);
     const documentCount = frequency?.counts.get(feature.id) ?? 0;
     const rarity = frequency ? rarityWeight(frequency.total, documentCount) : 1;
     const negativeCount = trait.negativeCount ?? 0;
-    const negativeConfidence = model !== "current" && model !== "personal" && baseContribution < 0 ? negativeCount / (negativeCount + 2) : 1;
-    const positiveConfidence = model === "personal" && baseContribution > 0 && trait.count === 1 ? 0.5 : 1;
+    const negativeConfidence = model !== "current" && !personal && baseContribution < 0 ? negativeCount / (negativeCount + 2) : 1;
+    const positiveConfidence = personal && baseContribution > 0 && trait.count === 1 ? 0.5 : 1;
+    const specificity = model === "specificity" && feature.key === "keyword" && baseContribution > 0
+      ? keywordSpecificity(feature.label, trait.count - negativeCount, documentCount / Math.max(1, frequency?.total ?? 0), directorSupport)
+      : 1;
     return [{
       ...feature, signalCount: trait.count, signalSum: trait.sum,
-      contribution: baseContribution * normalization * rarity * negativeConfidence * positiveConfidence,
-      ...(model === "personal" ? { positiveConfidence } : {}),
+      contribution: baseContribution * normalization * rarity * negativeConfidence * positiveConfidence * specificity,
+      ...(personal ? { positiveConfidence } : {}),
+      ...(model === "specificity" ? { specificity } : {}),
       ...(model === "current" ? {} : { baseContribution, normalization, rarity, documentCount, negativeCount, negativeConfidence }),
     }];
   }).sort((a, b) => b.contribution - a.contribution);
   const raw = matches.reduce((sum, feature) => sum + feature.contribution, 0);
   return {
-    raw, matches, score: model === "personal" ? 4 * Math.tanh(raw / 4) : Math.max(-4, Math.min(4, raw)),
+    raw, matches, score: personal ? 4 * Math.tanh(raw / 4) : Math.max(-4, Math.min(4, raw)),
     positive: matches.filter((feature) => feature.contribution > 0.08).slice(0, 3).map((feature) => feature.label),
     negative: matches.filter((feature) => feature.contribution < -0.15).slice(-2).map((feature) => feature.label),
   };

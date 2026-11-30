@@ -19,9 +19,11 @@ const isFresh = (metadata: Record<string, unknown> | null, now: Date) => {
     && now.getTime() - Date.parse(tmdb.fetchedAt) < policy.freshnessMs;
 };
 
+type ExperimentalPlan = (state: Catalogue, criteria: Criteria, round: number, year: number) => ReturnType<typeof acquisitionPlan>;
+
 export async function acquireTonight(db: CinemaDatabase, state: Catalogue, criteria: Criteria, recent: ReadonlySet<number>,
   round: number, now: Date, getClient: () => Promise<TmdbClient | undefined>, preferences?: TonightPreferences,
-  options: { strategy?: AcquisitionStrategy; measure?: boolean; budget?: AcquisitionBudget } = {}) {
+  options: { strategy?: AcquisitionStrategy; measure?: boolean; budget?: AcquisitionBudget; experiment?: ExperimentalPlan } = {}) {
   const strategy = options.strategy ?? "baseline";
   const discoveryBudget = options.budget?.pages ?? policy.discoveryRequests;
   const detailBudget = options.budget?.details ?? policy.details;
@@ -91,7 +93,8 @@ export async function acquireTonight(db: CinemaDatabase, state: Catalogue, crite
         await hydrate(ids, detailBudget);
         await reload(true);
       } else {
-        const plan = acquisitionPlan(criteria, acquisitionProfile(state.catalogue, state.signals, state.movies), round, now.getUTCFullYear());
+        const plan = options.experiment ? options.experiment(state, criteria, round, now.getUTCFullYear())
+          : acquisitionPlan(criteria, acquisitionProfile(state.catalogue, state.signals, state.movies), round, now.getUTCFullYear());
         const batches: number[][] = [];
         const load = async (queries: AcquisitionQuery[]) => {
           for (const query of queries.slice(0, discoveryBudget - lists)) {
@@ -118,7 +121,7 @@ export async function acquireTonight(db: CinemaDatabase, state: Catalogue, crite
         const ordered = () => new Set(Array.from({ length: policy.pageSize }, (_, index) =>
           batches.flatMap((batch) => batch[index] === undefined ? [] : [batch[index]])).flat());
         await load(plan.initial);
-        await hydrate(ordered(), Math.min(policy.firstDetails, detailBudget));
+        await hydrate(ordered(), options.experiment ? detailBudget : Math.min(policy.firstDetails, detailBudget));
         if (after!.afterRotation < policy.poolTarget) {
           await load(plan.reserve);
           await hydrate(ordered(), detailBudget - attempted.size);
